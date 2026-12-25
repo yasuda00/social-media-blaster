@@ -9,7 +9,7 @@ const id = z.object({ id: z.string().regex(/^\d+$/) })
 const shortToken = z.object({ access_token: z.string().min(1) })
 const longToken = shortToken.extend({ expires_in: z.number().int().positive() })
 const container = z.object({ status: z.string(), error_message: z.string().nullish() })
-const reply = id.extend({ text: z.string().nullish(), username: z.string(), timestamp: z.string(), hide_status: z.string().nullish(), replied_to: id.nullish() })
+const reply = id.extend({ text: z.string().nullish(), username: z.string(), timestamp: z.string(), hide_status: z.string().nullish(), replied_to: id.nullish(), is_reply_owned_by_me: z.boolean().nullish() })
 const replies = z.object({ data: z.array(reply), paging: z.object({ next: z.string().optional(), cursors: z.object({ after: z.string().optional() }).optional() }).optional() })
 export const insightMetrics = ['views', 'likes', 'replies', 'reposts', 'quotes'] as const
 export const DAILY_PUBLISH_LIMIT = 250
@@ -146,8 +146,12 @@ export async function getPostPermalink(mediaId: string, token: string) {
 
 export async function getThreadReplies(mediaId: string, token: string, after?: string) {
   const page = await request('read replies', `/v1.0/${encodeURIComponent(mediaId)}/conversation`, replies,
-    { fields: 'id,text,username,timestamp,hide_status,replied_to', limit: '50', ...(after ? { after } : {}) }, { token })
+    { fields: 'id,text,username,timestamp,hide_status,replied_to,is_reply_owned_by_me', limit: '50', ...(after ? { after } : {}) }, { token })
   return { replies: page.data, next: page.paging?.next ? page.paging.cursors?.after : undefined }
+}
+
+export function canModerateReply(reply: z.infer<typeof replies>['data'][number], mediaId: string) {
+  return reply.replied_to?.id === mediaId && reply.is_reply_owned_by_me === false
 }
 
 export async function manageReplyVisibility(replyId: string, hide: boolean, token: string) {

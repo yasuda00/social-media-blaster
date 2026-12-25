@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { validPost } from '@/lib/publisher'
 import { requireUser } from '@/lib/supabase/auth'
-import { createTextContainer, getThreadReplies, manageReplyVisibility, publishContainer, ThreadsRequestError, waitForContainerReady } from '@/lib/threads-api'
+import { canModerateReply, createTextContainer, getThreadReplies, manageReplyVisibility, publishContainer, ThreadsRequestError, waitForContainerReady } from '@/lib/threads-api'
 import { getReplyContext } from './data'
 
 export async function replyAction(form: FormData) {
@@ -42,7 +42,7 @@ export async function replyAction(form: FormData) {
       stage = 'read_replies'
       const page = rootReply ? null : await getThreadReplies(mediaId, token, cursor.data)
       const reply = page?.replies.find(({ id }) => id === target.data)
-      if (!rootReply && (!reply || (operation !== 'reply' && reply.replied_to?.id !== mediaId))) result = 'invalid'
+      if (!rootReply && (!reply || (operation !== 'reply' && !canModerateReply(reply, mediaId)))) result = 'invalid'
       else if (operation === 'reply' && typeof text === 'string') {
         const container = await createTextContainer({ threadsUserId, token, text, replyToId: target.data })
         await waitForContainerReady(container, token)

@@ -84,7 +84,7 @@ test('hide action logs Meta diagnostics without exposing the upstream message', 
   const log = t.mock.method(console, 'error', () => {})
   const fetch = t.mock.method(globalThis, 'fetch', async (url) => {
     if (url.pathname.endsWith('/conversation')) {
-      return Response.json({ data: [{ id: '200', username: 'fixture', timestamp: '2026-01-01', replied_to: { id: '100' } }] })
+      return Response.json({ data: [{ id: '200', username: 'fixture', timestamp: '2026-01-01', replied_to: { id: '100' }, is_reply_owned_by_me: false }] })
     }
     return Response.json({ error: {
       code: 190, error_subcode: 463, type: 'OAuthException', is_transient: false,
