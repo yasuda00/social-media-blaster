@@ -16,6 +16,12 @@ const root = new URL('../', import.meta.url)
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === 'server-only') return next('data:text/javascript,export {}', context)
+    if (context.parentURL?.endsWith('/replies/actions.ts')) {
+      if (specifier === 'next/navigation') return next('next/navigation.js', context)
+      if (specifier === 'next/cache') return next('next/cache.js', context)
+      if (specifier === '@/lib/supabase/auth') return next('data:text/javascript,export const requireUser = async () => ({ id: "fixture-user" })', context)
+      if (specifier === './data') return next('data:text/javascript,export const getReplyContext = async () => ({ mediaId: "100", token: "fixture-token" })', context)
+    }
     if (specifier.startsWith('@/') || (specifier.startsWith('.') && /\.ts$/.test(context.parentURL ?? ''))) {
       const base = specifier.startsWith('@/') ? new URL(specifier.slice(2), root) : new URL(specifier, context.parentURL)
       for (const candidate of [new URL(base.href + '.ts'), new URL(base.href + '/index.ts')]) {
@@ -68,6 +74,32 @@ test('OAuth requests all scopes and exchanges both tokens without leaking provid
   })
   assert.deepEqual(await api.exchangeCodeForLongLivedToken('fixture-code'), { access_token: 'long', expires_in: 5_184_000 })
   await assert.rejects(api.refreshLongLivedToken('long'), { message: 'Threads: refresh token failed (HTTP 401, code 190).' })
+})
+
+test('hide action logs Meta diagnostics without exposing the upstream message', async (t) => {
+  const { replyAction } = await import('../app/(dashboard)/replies/actions.ts')
+  const chain = '12121212-1212-4212-8212-121212121212'
+  const form = new FormData()
+  for (const [key, value] of Object.entries({ chain, target: '200', operation: 'hide' })) form.set(key, value)
+  const log = t.mock.method(console, 'error', () => {})
+  const fetch = t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.pathname.endsWith('/conversation')) {
+      return Response.json({ data: [{ id: '200', username: 'fixture', timestamp: '2026-01-01', replied_to: { id: '100' } }] })
+    }
+    return Response.json({ error: {
+      code: 190, error_subcode: 463, type: 'OAuthException', is_transient: false,
+      fbtrace_id: 'MetaTrace_123', message: 'private fixture-token', error_user_msg: 'private reply text',
+    } }, { status: 400 })
+  })
+  await assert.rejects(replyAction(form), (error) => error.digest?.split(';')[2] === `/replies?chain=${chain}&error=provider`)
+  assert.equal(fetch.mock.callCount(), 2)
+  assert.equal(fetch.mock.calls[1].arguments[0].pathname, '/v1.0/200/manage_reply')
+  assert.equal(fetch.mock.calls[1].arguments[1].body.get('hide'), 'true')
+  assert.equal(log.mock.callCount(), 1)
+  assert.deepEqual(log.mock.calls[0].arguments, ['[threads-reply-visibility]', {
+    operation: 'hide', stage: 'change_visibility', kind: 'http_error', httpStatus: 400,
+    meta: { code: 190, error_subcode: 463, type: 'OAuthException', is_transient: false, fbtrace_id: 'MetaTrace_123' },
+  }])
 })
 
 test('cron rejects missing or incorrect bearer credentials without initializing the database', async (t) => {

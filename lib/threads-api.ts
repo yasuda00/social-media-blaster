@@ -27,28 +27,56 @@ export function buildThreadsAuthUrl(state: string) {
 }
 
 export class ThreadsContainerError extends Error {}
-export class ThreadsRequestError extends Error {}
+const graphError = z.object({ error: z.object({
+  code: z.number().int().optional().catch(undefined),
+  error_subcode: z.number().int().optional().catch(undefined),
+  type: z.enum(['OAuthException', 'GraphMethodException', 'GraphAPIException']).optional().catch(undefined),
+  fbtrace_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional().catch(undefined),
+  is_transient: z.boolean().optional().catch(undefined),
+}) })
+
+type RequestDiagnostics = {
+  kind: 'timeout' | 'no_response' | 'http_error' | 'unreadable_body' | 'unexpected_response' | 'not_confirmed'
+  httpStatus?: number
+  meta?: z.infer<typeof graphError>['error']
+}
+
+export class ThreadsRequestError extends Error {
+  readonly diagnostics: RequestDiagnostics
+
+  constructor(message: string, diagnostics: RequestDiagnostics) {
+    super(message)
+    this.diagnostics = diagnostics
+  }
+}
 
 async function request<T>(operation: string, path: string, schema: z.ZodType<T>, params: Record<string, string>, { token, post = false }: { token?: string; post?: boolean } = {}): Promise<T> {
   const url = new URL(graph + path)
   const form = new URLSearchParams(params)
   if (!post) url.search = form.toString()
+  const signal = AbortSignal.timeout(8_000)
   let response: Response
   try {
     response = await fetch(url, { method: post ? 'POST' : 'GET', body: post ? form : undefined,
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8_000) })
+      cache: 'no-store', redirect: 'error', signal })
   } catch {
-    throw new ThreadsRequestError(`Threads: ${operation} did not receive a response. Try again.`)
+    throw new ThreadsRequestError(`Threads: ${operation} did not receive a response. Try again.`, {
+      kind: signal.aborted ? 'timeout' : 'no_response',
+    })
   }
-  const body: unknown = await response.json().catch(() => null)
+  const body: unknown = await response.json().catch(() => undefined)
+  const kind = signal.aborted ? 'timeout' : body === undefined ? 'unreadable_body' : undefined
+  const meta = graphError.safeParse(body).data?.error
   if (!response.ok) {
-    const provider = z.object({ error: z.object({ code: z.number().int().optional(), error_subcode: z.number().int().optional() }) }).safeParse(body)
-    const codes = provider.data?.error
-    throw new ThreadsRequestError(`Threads: ${operation} failed (HTTP ${response.status}${codes?.code !== undefined ? `, code ${codes.code}${codes.error_subcode !== undefined ? `/${codes.error_subcode}` : ''}` : ''}).`)
+    throw new ThreadsRequestError(`Threads: ${operation} failed (HTTP ${response.status}${meta?.code !== undefined ? `, code ${meta.code}${meta.error_subcode !== undefined ? `/${meta.error_subcode}` : ''}` : ''}).`, {
+      kind: kind ?? 'http_error', httpStatus: response.status, meta,
+    })
   }
   const parsed = schema.safeParse(body)
-  if (!parsed.success) throw new ThreadsRequestError(`Threads: ${operation} returned an unexpected response.`)
+  if (!parsed.success) throw new ThreadsRequestError(`Threads: ${operation} returned an unexpected response.`, {
+    kind: kind ?? 'unexpected_response', httpStatus: response.status, meta,
+  })
   return parsed.data
 }
 
@@ -122,7 +150,7 @@ export async function getThreadReplies(mediaId: string, token: string, after?: s
 export async function manageReplyVisibility(replyId: string, hide: boolean, token: string) {
   const result = await request('change reply visibility', `/v1.0/${encodeURIComponent(replyId)}/manage_reply`, z.object({ success: z.boolean() }),
     { hide: String(hide) }, { token, post: true })
-  if (!result.success) throw new ThreadsRequestError('Threads did not confirm the visibility change.')
+  if (!result.success) throw new ThreadsRequestError('Threads did not confirm the visibility change.', { kind: 'not_confirmed' })
 }
 
 export async function getPostInsights(mediaId: string, token: string) {

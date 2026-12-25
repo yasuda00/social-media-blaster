@@ -14,7 +14,7 @@ export async function replyAction(form: FormData) {
   const logVisibilityFailure = (stage: string, error?: unknown) => {
     if (operation === 'hide' || operation === 'unhide') {
       console.error('[threads-reply-visibility]', {
-        operation, stage, detail: error instanceof ThreadsRequestError ? error.message : undefined,
+        operation, stage, ...(error instanceof ThreadsRequestError ? error.diagnostics : {}),
       })
     }
   }
