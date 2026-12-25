@@ -5,7 +5,6 @@ import Link from 'next/link'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { createClient } from '@/lib/supabase/client'
 import type { threadChains, threadItems } from '@/lib/db/schema'
 
 export type ChainProgress = {
@@ -44,16 +43,22 @@ export function usePublishingProgress(id: string, initial: ChainProgress, waitin
         if (queued) { queued = false; void sync() }
       }
     }
-    const client = createClient()
-    const channel = client?.channel(`publishing:${id}`)
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'thread_items', filter: `chain_id=eq.${id}` }, sync)
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'thread_chains', filter: `id=eq.${id}` }, sync)
-      .subscribe((status) => { if (status === 'SUBSCRIBED') void sync() })
+    let unsubscribe: (() => void) | undefined
+    void import('@/lib/supabase/client').then(({ createClient }) => {
+      if (!active) return
+      const client = createClient()
+      if (!client) return
+      const channel = client.channel(`publishing:${id}`)
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'thread_items', filter: `chain_id=eq.${id}` }, sync)
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'thread_chains', filter: `id=eq.${id}` }, sync)
+        .subscribe((status) => { if (status === 'SUBSCRIBED') void sync() })
+      unsubscribe = () => { void client.removeChannel(channel) }
+    }).catch(() => { /* Polling remains active if Realtime cannot load. */ })
     const timer = setInterval(sync, 2500)
     return () => {
       active = false
       clearInterval(timer)
-      if (channel) void client?.removeChannel(channel)
+      unsubscribe?.()
     }
   }, [id, publishing, waitingForClaim])
   return { progress, setProgress }

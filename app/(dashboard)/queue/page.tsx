@@ -1,5 +1,6 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import Link from 'next/link'
+import { Suspense } from 'react'
 import { Button } from '@/components/ui/button'
 import { threadChains, threadItems } from '@/lib/db/schema'
 import { STALE_PUBLISH_MS } from '@/lib/publishing-state'
@@ -10,10 +11,45 @@ import { Insights, QueuePublish } from './controls'
 
 const tabs = { scheduled: 'Scheduled', partial_failure: 'Needs Retry', draft: 'Drafts', published: 'Published' } as const
 
-export default async function QueuePage({ searchParams }: PageProps<'/queue'>) {
+type Filter = keyof typeof tabs
+
+function QueueFilters({ filter }: { filter?: Filter }) {
+  return <nav aria-label="Queue filters" className="flex flex-wrap gap-2">{Object.entries(tabs).map(([status, label]) =>
+    <Link key={status} href={`/queue?tab=${status}`} aria-current={filter === status ? 'page' : undefined}
+      className={`rounded-lg border px-3 py-1.5 text-sm ${filter === status ? 'bg-primary text-primary-foreground' : 'bg-card'}`}>{label}</Link>)}</nav>
+}
+
+export default function QueuePage({ searchParams }: PageProps<'/queue'>) {
+  return <div className="mx-auto max-w-3xl space-y-5">
+    <h1 className="text-3xl font-semibold tracking-tight">Queue</h1>
+    <Suspense fallback={<><QueueFilters /><p role="status" className="text-sm text-muted-foreground">Loading queue…</p></>}>
+      <QueueContent searchParams={searchParams} />
+    </Suspense>
+  </div>
+}
+
+async function findFailures(ids: string[]) {
+  const { db } = await import('@/lib/db')
+  const items = await db.select({ id: threadItems.id, chainId: threadItems.chainId, position: threadItems.position, errorMessage: threadItems.errorMessage })
+    .from(threadItems).where(and(inArray(threadItems.chainId, ids), eq(threadItems.status, 'failed'))).orderBy(threadItems.position)
+  return Map.groupBy(items, (item) => item.chainId)
+}
+
+type Failures = Promise<Awaited<ReturnType<typeof findFailures>> | null>
+
+async function FailureDetails({ id, failures }: { id: string; failures: Failures }) {
+  const grouped = await failures
+  return grouped?.get(id)?.map((item) => <p key={item.id} className="text-sm text-destructive">Post {item.position + 1}: {item.errorMessage ?? 'Publishing failed.'}</p>)
+}
+
+async function FailureStatus({ failures }: { failures: Failures }) {
+  return await failures ? null : <p role="status" className="text-sm text-muted-foreground">Could not load failure details. Refresh to try again.</p>
+}
+
+async function QueueContent({ searchParams }: Pick<PageProps<'/queue'>, 'searchParams'>) {
   const user = await requireUser()
   const { tab } = await searchParams
-  const filter = typeof tab === 'string' && Object.hasOwn(tabs, tab) ? tab as keyof typeof tabs : 'scheduled'
+  const filter = typeof tab === 'string' && Object.hasOwn(tabs, tab) ? tab as Filter : 'scheduled'
   const includesPublishing = filter === 'scheduled' || filter === 'partial_failure'
   const candidates = await listOwnedChains(user.id, inArray(threadChains.status,
     includesPublishing ? [filter, 'publishing'] : [filter]))
@@ -22,20 +58,24 @@ export default async function QueuePage({ searchParams }: PageProps<'/queue'>) {
   const rows = candidates.filter(({ chain }) => chain.status !== 'publishing' ||
     (chain.updatedAt.getTime() <= cutoff ? filter === 'partial_failure' : filter === 'scheduled'))
   const failedIds = rows.filter(({ chain }) => chain.status === 'partial_failure').map(({ chain }) => chain.id)
-  const { db } = await import('@/lib/db')
-  const failures = failedIds.length ? await db.select().from(threadItems).where(and(inArray(threadItems.chainId, failedIds), eq(threadItems.status, 'failed'))).orderBy(threadItems.position) : []
-  return <div className="mx-auto max-w-3xl space-y-5">
-    <h1 className="text-3xl font-semibold tracking-tight">Queue</h1>
-    <nav aria-label="Queue filters" className="flex flex-wrap gap-2">{Object.entries(tabs).map(([status, label]) =>
-      <Link key={status} href={`/queue?tab=${status}`} aria-current={filter === status ? 'page' : undefined}
-        className={`rounded-lg border px-3 py-1.5 text-sm ${filter === status ? 'bg-primary text-primary-foreground' : 'bg-card'}`}>{label}</Link>)}</nav>
+  const failures = failedIds.length ? findFailures(failedIds).catch(() => {
+    console.error('[queue] Failed to load publishing failure details')
+    return null
+  }) : null
+  return <>
+    <QueueFilters filter={filter} />
+    {failures && <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading failure details…</p>}>
+      <FailureStatus failures={failures} />
+    </Suspense>}
     {!rows.length && <p className="text-sm text-muted-foreground">Nothing in {tabs[filter]}.</p>}
     {rows.map(({ chain, root }) => {
       const running = chain.status === 'publishing' && filter === 'scheduled'
       return <article key={chain.id} className="space-y-3 rounded-2xl border bg-card p-4">
         <p className="line-clamp-2 break-words font-medium">{root?.content || 'Untitled chain'}</p>
         {chain.status === 'scheduled' && chain.scheduledFor && <time dateTime={chain.scheduledFor.toISOString()} className="text-sm text-muted-foreground">{chain.scheduledFor.toISOString().replace('T', ' ').slice(0, 16)} UTC</time>}
-        {failures.filter((item) => item.chainId === chain.id).map((item) => <p key={item.id} className="text-sm text-destructive">Post {item.position + 1}: {item.errorMessage ?? 'Publishing failed.'}</p>)}
+        {chain.status === 'partial_failure' && failures && <Suspense fallback={null}>
+          <FailureDetails id={chain.id} failures={failures} />
+        </Suspense>}
         {chain.status === 'publishing' && !running && <p className="text-sm text-muted-foreground">Publishing was interrupted. Resume to recover from the last checkpoint.</p>}
         <div className="flex flex-wrap items-center gap-2">
           {chain.status === 'draft' || running ? <Link className="text-sm underline" href={`/composer?chain=${chain.id}`}>{running ? 'View progress' : 'Edit in Composer'}</Link> : null}
@@ -50,5 +90,5 @@ export default async function QueuePage({ searchParams }: PageProps<'/queue'>) {
         {chain.status === 'published' && <Insights id={chain.id} />}
       </article>
     })}
-  </div>
+  </>
 }

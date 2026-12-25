@@ -6,7 +6,6 @@ import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { createClient } from '@/lib/supabase/client'
 
 const links = [
   ['/composer', 'Composer', PenLine], ['/queue', 'Queue', CalendarDays],
@@ -21,6 +20,7 @@ export function DashboardNav({ email }: { email?: string }) {
     if (pending) return
     setPending(true)
     try {
+      const { createClient } = await import('@/lib/supabase/client')
       const result = await createClient()?.auth.signOut({ scope: 'local' })
       if (result && !result.error) {
         window.location.replace('/login')

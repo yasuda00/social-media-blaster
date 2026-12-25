@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
-import { createClient } from '@/lib/supabase/client'
 
 export function LoginForm({ configured }: { configured: boolean }) {
   const params = useSearchParams()
@@ -11,11 +10,13 @@ export function LoginForm({ configured }: { configured: boolean }) {
   const [pending, setPending] = useState(false)
 
   async function signIn() {
-    const client = createClient()
-    if (!client || pending) return
+    if (!configured || pending) return
     setError('')
     setPending(true)
     try {
+      const { createClient } = await import('@/lib/supabase/client')
+      const client = createClient()
+      if (!client) { setPending(false); return }
       const { error } = await client.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo: `${window.location.origin}/auth/callback` },

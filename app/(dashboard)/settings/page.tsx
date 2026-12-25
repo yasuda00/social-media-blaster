@@ -23,8 +23,7 @@ async function PublishingQuota({ account, active }: {
 
 export default async function SettingsPage({ searchParams }: PageProps<'/settings'>) {
   const user = await requireUser()
-  const params = await searchParams
-  const account = await findThreadsAccount(user.id)
+  const [params, account] = await Promise.all([searchParams, findThreadsAccount(user.id)])
   const now = new Date().getTime()
   const days = account ? Math.max(0, Math.ceil((account.tokenExpiresAt.getTime() - now) / 86_400_000)) : 0
   const error = typeof params.error === 'string' && Object.hasOwn(errors, params.error) ? errors[params.error] : null

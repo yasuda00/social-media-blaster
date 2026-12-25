@@ -3,27 +3,20 @@
 import { useState } from 'react'
 import { LoaderCircle, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { MAX_AI_TEXT, tones, type Tone } from '@/lib/ai/thread'
 
-type Preview = { posts: { content: string }[]; apply: () => void }
+export type Preview = { posts: { content: string }[]; apply: () => void }
 
-export function NotesDialog({ busy, disabled, onGenerate }: {
-  busy: boolean; disabled: boolean; onGenerate: (notes: string, tone: Tone) => Promise<Preview | undefined>
+export function NotesEditor({ busy, notes, setNotes, tone, setTone, onGenerate, onApplied, notesRef }: {
+  busy: boolean; notes: string; setNotes: (notes: string) => void; tone: Tone; setTone: (tone: Tone) => void
+  onGenerate: (notes: string, tone: Tone) => Promise<Preview | undefined>; onApplied: () => void
+  notesRef: (input: HTMLTextAreaElement | null) => void
 }) {
-  const [open, setOpen] = useState(false)
-  const [notes, setNotes] = useState('')
   const [error, setError] = useState('')
   const [preview, setPreview] = useState<Preview>()
-  const [tone, setTone] = useState<Tone>('conversational')
 
-  return <Dialog open={open} onOpenChange={(next) => {
-    if (busy) return
-    setOpen(next)
-    if (!next) { setPreview(undefined); setError('') }
-  }}>
-    <DialogTrigger render={<Button variant="outline" size="sm" />} disabled={disabled}><Sparkles /> Notes to Thread</DialogTrigger>
-    <DialogContent className="sm:max-w-lg" showCloseButton={!busy}>
+  return <>
       <DialogHeader>
         <DialogTitle>Notes to Thread</DialogTitle>
         <DialogDescription>{preview ? 'Review the generated posts before replacing your current cards.' : 'Send your notes to Gemini to generate a thread preview.'}</DialogDescription>
@@ -37,10 +30,8 @@ export function NotesDialog({ busy, disabled, onGenerate }: {
           <Button onClick={() => {
             try {
               preview.apply()
-              setPreview(undefined)
-              setOpen(false)
               setNotes('')
-              setError('')
+              onApplied()
             } catch (error) {
               setError(error instanceof Error ? error.message : 'Could not replace the draft.')
             }
@@ -56,7 +47,7 @@ export function NotesDialog({ busy, disabled, onGenerate }: {
         }
       }}>
         <label className="grid gap-1.5 font-medium">Notes
-          <textarea autoComplete="off" className="min-h-40 resize-y rounded-lg border border-input bg-background p-2.5 font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring" placeholder="Paste rough notes, a changelog, or a blog excerpt…" required maxLength={MAX_AI_TEXT} disabled={busy} value={notes} onChange={(event) => setNotes(event.target.value)} />
+          <textarea ref={notesRef} autoComplete="off" className="min-h-40 resize-y rounded-lg border border-input bg-background p-2.5 font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring" placeholder="Paste rough notes, a changelog, or a blog excerpt…" required maxLength={MAX_AI_TEXT} disabled={busy} value={notes} onChange={(event) => setNotes(event.target.value)} />
         </label>
         <label className="grid gap-1.5 font-medium">Tone
           <select className="h-9 rounded-lg border border-input bg-background px-2.5 font-normal capitalize" disabled={busy} value={tone} onChange={(event) => setTone(event.target.value as Tone)}>
@@ -69,6 +60,5 @@ export function NotesDialog({ busy, disabled, onGenerate }: {
         </Button>
       </form>}
       <p role="alert" className={error ? "text-destructive" : "sr-only"}>{error}</p>
-    </DialogContent>
-  </Dialog>
+  </>
 }

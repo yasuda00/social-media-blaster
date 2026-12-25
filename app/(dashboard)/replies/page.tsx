@@ -7,7 +7,7 @@ import { requireUser } from '@/lib/supabase/auth'
 import { listOwnedChains } from '@/lib/thread-queries'
 import { getThreadReplies } from '@/lib/threads-api'
 import { replyAction } from './actions'
-import { getReplyContext } from './data'
+import { getReplyAccount } from './data'
 
 export const maxDuration = 300
 
@@ -29,8 +29,10 @@ const errors: Record<string, string> = {
 
 export default async function RepliesPage({ searchParams }: PageProps<'/replies'>) {
   const user = await requireUser()
-  const params = await searchParams
-  const roots = await listOwnedChains(user.id, and(eq(threadItems.status, 'published'), ne(threadItems.publishedPostId, '')))
+  const [params, roots] = await Promise.all([
+    searchParams,
+    listOwnedChains(user.id, and(eq(threadItems.status, 'published'), ne(threadItems.publishedPostId, ''))),
+  ])
   const selected = roots.find(({ chain }) => chain.id === params.chain)
   const after = typeof params.after === 'string' && params.after.length <= 2048 ? params.after : undefined
   const error = typeof params.error === 'string' && Object.hasOwn(errors, params.error) ? errors[params.error] : null
@@ -44,13 +46,15 @@ export default async function RepliesPage({ searchParams }: PageProps<'/replies'
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {params.updated === '1' && <p role="status" className="text-sm">Threads confirmed the change.</p>}
     {selected && <Suspense key={JSON.stringify([selected.chain.id, after])} fallback={<p role="status" className="text-sm text-muted-foreground">Loading replies…</p>}>
-      <Conversation userId={user.id} chainId={selected.chain.id} after={after} />
+      <Conversation userId={user.id} chainId={selected.chain.id} accountId={selected.chain.accountId} mediaId={selected.root?.publishedPostId ?? null} after={after} />
     </Suspense>}
   </div>
 }
 
-async function Conversation({ userId, chainId, after }: { userId: string; chainId: string; after?: string }) {
-  const context = await getReplyContext(userId, chainId).catch(() => null)
+async function Conversation({ userId, chainId, accountId, mediaId, after }: {
+  userId: string; chainId: string; accountId: string | null; mediaId: string | null; after?: string
+}) {
+  const context = await getReplyAccount(userId, accountId, mediaId).catch(() => null)
   if (!context) return <p className="text-sm">Reconnect the original Threads account to load replies.</p>
   const page = await getThreadReplies(context.mediaId, context.token, after).catch(() => null)
   if (!page) return <p className="text-sm">Replies unavailable. Reload to try again.</p>

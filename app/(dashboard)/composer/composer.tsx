@@ -1,17 +1,18 @@
 "use client"
 
 import { useEffect, useRef, useState } from 'react'
-import { Check, CloudOff, LoaderCircle, Plus } from 'lucide-react'
+import { Check, CloudOff, LoaderCircle, Plus, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { createStore, useStore } from 'zustand'
 import { MAX_AI_TEXT, polishResponse, splitResponse, type PolishAction, type Tone } from '@/lib/ai/thread'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { isThreadDraft, MAX_DRAFT_POSTS, MAX_TOPIC_LENGTH, replyControls, type ReplyControl, type ThreadDraft } from '@/lib/draft'
 import { isWithinThreadsLimit } from '@/lib/utf8'
 import { saveThreadDraftAction } from './actions'
 import { Post } from './post'
-import { NotesDialog } from './notes-dialog'
+import type { Preview } from './notes-dialog'
 import { notifyPublished, PublishControls, publishUrl, usePublishingProgress, type ChainProgress } from './publish-controls'
 import { scheduleThreadAction } from './schedule'
 import { publishLabels } from '@/lib/publishing-state'
@@ -27,6 +28,53 @@ const labels: Record<ReplyControl, string> = {
   mentioned_only: 'Mentioned only', followers_only: 'Followers only',
 }
 const blankPost = () => ({ id: crypto.randomUUID(), content: '' })
+
+function NotesDialog({ busy, disabled, onGenerate }: {
+  busy: boolean; disabled: boolean; onGenerate: (notes: string, tone: Tone) => Promise<Preview | undefined>
+}) {
+  const [open, setOpen] = useState(false)
+  const [notes, setNotes] = useState('')
+  const [tone, setTone] = useState<Tone>('conversational')
+  const [failed, setFailed] = useState(false)
+  const popup = useRef<HTMLDivElement>(null)
+  const notesInput = useRef<HTMLTextAreaElement>(null)
+  const focusWhenReady = useRef(false)
+  function focusLoadedNotes() {
+    if (!open || !focusWhenReady.current || !notesInput.current || document.activeElement !== popup.current) return
+    focusWhenReady.current = false
+    notesInput.current.focus()
+  }
+  // A failed chunk must not take the draft editor (or its recovery state) down.
+  const [editor, setEditor] = useState<typeof import('./notes-dialog')>()
+  function openEditor(next: boolean) {
+    if (busy) return
+    setOpen(next)
+    if (next && !editor) {
+      setFailed(false)
+      void import('./notes-dialog').then(setEditor, () => setFailed(true))
+    }
+  }
+  const Editor = editor?.NotesEditor
+  return <Dialog open={open} onOpenChange={openEditor}>
+    <DialogTrigger render={<Button variant="outline" size="sm" />} disabled={disabled}><Sparkles /> Notes to Thread</DialogTrigger>
+    <DialogContent ref={popup} className="sm:max-w-lg" showCloseButton={!busy}
+      initialFocus={(type) => {
+        focusWhenReady.current = !Editor && !failed && type !== 'touch'
+        return type === 'touch' || focusWhenReady.current ? popup.current : true
+      }}
+      onFocus={(event) => {
+        if (event.target === popup.current) focusLoadedNotes()
+        else focusWhenReady.current = false
+      }}>
+      {Editor ? <Editor busy={busy} notes={notes} setNotes={setNotes} tone={tone} setTone={setTone} onGenerate={onGenerate} onApplied={() => setOpen(false)}
+        notesRef={(input) => {
+          notesInput.current = input
+          if (input) focusLoadedNotes()
+        }} /> :
+        <><DialogTitle>Notes to Thread</DialogTitle>{failed ? <p role="alert">Could not load the editor. Close the dialog to keep editing your draft.</p> : <p role="status">Loading notes editor…</p>}</>}
+    </DialogContent>
+  </Dialog>
+}
 
 export function Composer({ owner, initial, explicit, connected }: { owner: string; initial: Snapshot; explicit: boolean; connected: boolean }) {
   const key = `threads-studio:draft:v1:${owner}${explicit ? `:${initial.draft.id}` : ''}`
