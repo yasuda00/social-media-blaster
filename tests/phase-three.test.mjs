@@ -70,6 +70,30 @@ test('OAuth requests all scopes and exchanges both tokens without leaking provid
   await assert.rejects(api.refreshLongLivedToken('long'), { message: 'Threads: refresh token failed (HTTP 401, code 190).' })
 })
 
+test('Threads reply moderation is available only on other users’ direct replies', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.ok(url.searchParams.get('fields').split(',').includes('is_reply_owned_by_me'))
+    const reply = { username: 'fixture', timestamp: '2026-01-01T00:00:00Z', replied_to: { id: '100' } }
+    return Response.json({ data: [
+      { ...reply, id: '101', is_reply_owned_by_me: true },
+      { ...reply, id: '102', is_reply_owned_by_me: false },
+      { ...reply, id: '103', is_reply_owned_by_me: false, replied_to: { id: '102' } },
+      { ...reply, id: '104' },
+    ] })
+  })
+  const { replies } = await api.getThreadReplies('100', 'fixture-token')
+  assert.deepEqual(replies.filter((reply) => api.canModerateReply(reply, '100')).map(({ id }) => id), ['102'])
+})
+
+test('Threads moderation errors retain codes without including provider text', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ error: { code: 200, error_subcode: 99, message: 'private provider text' } }, { status: 403 }))
+  await assert.rejects(api.manageReplyVisibility('102', true, 'fixture-token'), (error) => {
+    assert.ok(error instanceof api.ThreadsRequestError)
+    assert.equal(error.message, 'Threads: change reply visibility failed (HTTP 403, code 200/99).')
+    return true
+  })
+})
+
 test('cron rejects missing or incorrect bearer credentials without initializing the database', async (t) => {
   setEnv(t, 'CRON_SECRET', 'fixture-cron')
   for (const token of ['', 'Bearer wrong', 'Bearer fixture-crom']) {
