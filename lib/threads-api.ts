@@ -147,6 +147,11 @@ export async function getPostPermalink(mediaId: string, token: string) {
 export async function getThreadReplies(mediaId: string, token: string, after?: string) {
   const page = await request('read replies', `/v1.0/${encodeURIComponent(mediaId)}/conversation`, replies,
     { fields: 'id,text,username,timestamp,hide_status,replied_to,is_reply_owned_by_me', limit: '50', ...(after ? { after } : {}) }, { token })
+  console.info('[threads-reply-ownership]', page.data.map((reply) => ({
+    is_reply_owned_by_me: reply.is_reply_owned_by_me ?? null,
+    is_direct_reply: reply.replied_to?.id === mediaId,
+    can_moderate: canModerateReply(reply, mediaId),
+  })))
   return { replies: page.data, next: page.paging?.next ? page.paging.cursors?.after : undefined }
 }
 
