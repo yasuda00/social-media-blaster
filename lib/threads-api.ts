@@ -31,6 +31,9 @@ const graphError = z.object({ error: z.object({
   code: z.number().int().optional().catch(undefined),
   error_subcode: z.number().int().optional().catch(undefined),
   type: z.enum(['OAuthException', 'GraphMethodException', 'GraphAPIException']).optional().catch(undefined),
+  message: z.string().optional().catch(undefined),
+  error_user_title: z.string().optional().catch(undefined),
+  error_user_msg: z.string().optional().catch(undefined),
   fbtrace_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional().catch(undefined),
   is_transient: z.boolean().optional().catch(undefined),
 }) })

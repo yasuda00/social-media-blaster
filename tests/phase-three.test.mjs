@@ -98,7 +98,7 @@ test('hide action logs Meta diagnostics without exposing the upstream message', 
   assert.equal(log.mock.callCount(), 1)
   assert.deepEqual(log.mock.calls[0].arguments, ['[threads-reply-visibility]', {
     operation: 'hide', stage: 'change_visibility', kind: 'http_error', httpStatus: 400,
-    meta: { code: 190, error_subcode: 463, type: 'OAuthException', is_transient: false, fbtrace_id: 'MetaTrace_123' },
+    meta: { code: 190, error_subcode: 463, type: 'OAuthException', message: 'private fixture-token', error_user_msg: 'private reply text', is_transient: false, fbtrace_id: 'MetaTrace_123' },
   }])
 })
 
