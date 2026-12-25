@@ -16,5 +16,5 @@ export async function getReplyAccount(userId: string, accountId: string | null, 
   if (!mediaId || !accountId) return null
   const account = await findThreadsAccount(userId, accountId)
   if (!account || account.tokenExpiresAt.getTime() <= Date.now()) return null
-  return { mediaId, threadsUserId: account.threadsUserId, token: decryptToken(account.encryptedAccessToken) }
+  return { mediaId, threadsUserId: account.threadsUserId, username: account.username, token: decryptToken(account.encryptedAccessToken) }
 }

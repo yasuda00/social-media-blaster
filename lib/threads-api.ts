@@ -120,8 +120,12 @@ export async function getThreadReplies(mediaId: string, token: string, after?: s
   return { replies: page.data, next: page.paging?.next ? page.paging.cursors?.after : undefined }
 }
 
-export function canModerateReply(item: z.infer<typeof reply>, mediaId: string) {
-  return item.is_reply_owned_by_me === false && item.replied_to?.id === mediaId
+export function canModerateReply(item: z.infer<typeof reply>, mediaId: string, accountUsername: string) {
+  if (item.replied_to?.id !== mediaId || item.is_reply_owned_by_me === true) return false
+  const author = item.username.trim().toLowerCase()
+  const account = accountUsername.trim().toLowerCase()
+  if (author && account) return author !== account
+  return item.is_reply_owned_by_me === false
 }
 
 export async function manageReplyVisibility(replyId: string, hide: boolean, token: string) {

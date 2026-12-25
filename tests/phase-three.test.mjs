@@ -73,16 +73,19 @@ test('OAuth requests all scopes and exchanges both tokens without leaking provid
 test('Threads reply moderation is available only on other users’ direct replies', async (t) => {
   t.mock.method(globalThis, 'fetch', async (url) => {
     assert.ok(url.searchParams.get('fields').split(',').includes('is_reply_owned_by_me'))
-    const reply = { username: 'fixture', timestamp: '2026-01-01T00:00:00Z', replied_to: { id: '100' } }
+    const reply = { username: 'visitor', timestamp: '2026-01-01T00:00:00Z', replied_to: { id: '100' } }
     return Response.json({ data: [
       { ...reply, id: '101', is_reply_owned_by_me: true },
       { ...reply, id: '102', is_reply_owned_by_me: false },
-      { ...reply, id: '103', is_reply_owned_by_me: false, replied_to: { id: '102' } },
+      { ...reply, id: '103', replied_to: { id: '102' } },
       { ...reply, id: '104' },
+      { ...reply, id: '105', username: 'FIXTURE' },
+      { ...reply, id: '106', username: '' },
+      { ...reply, id: '107', replied_to: null },
     ] })
   })
   const { replies } = await api.getThreadReplies('100', 'fixture-token')
-  assert.deepEqual(replies.filter((reply) => api.canModerateReply(reply, '100')).map(({ id }) => id), ['102'])
+  assert.deepEqual(replies.filter((reply) => api.canModerateReply(reply, '100', 'fixture')).map(({ id }) => id), ['102', '104'])
 })
 
 test('Threads moderation errors retain codes without including provider text', async (t) => {

@@ -30,7 +30,7 @@ export async function replyAction(form: FormData) {
       const rootReply = target.data === mediaId && operation === 'reply'
       const page = rootReply ? null : await getThreadReplies(mediaId, token, cursor.data)
       const reply = page?.replies.find(({ id }) => id === target.data)
-      if (!rootReply && (!reply || (operation !== 'reply' && !canModerateReply(reply, mediaId)))) result = 'invalid'
+      if (!rootReply && (!reply || (operation !== 'reply' && !canModerateReply(reply, mediaId, context.username)))) result = 'invalid'
       else if (operation === 'reply' && typeof text === 'string') {
         const container = await createTextContainer({ threadsUserId, token, text, replyToId: target.data })
         await waitForContainerReady(container, token)

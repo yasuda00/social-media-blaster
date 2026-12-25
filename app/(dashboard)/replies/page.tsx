@@ -66,7 +66,7 @@ async function Conversation({ userId, chainId, accountId, mediaId, after }: {
         <time className="text-xs text-muted-foreground" dateTime={reply.timestamp}>{reply.timestamp.replace('T', ' ')}</time>
         {reply.hide_status === 'HIDDEN' && <p className="text-xs text-muted-foreground">Hidden</p>}
         <p className="whitespace-pre-wrap break-words">{reply.text}</p>
-        {canModerateReply(reply, context.mediaId) && <form action={replyAction}>
+        {canModerateReply(reply, context.mediaId, context.username) && <form action={replyAction}>
           <input type="hidden" name="chain" value={chainId} /><input type="hidden" name="target" value={reply.id} />
           {after && <input type="hidden" name="after" value={after} />}
           <Button size="sm" variant="outline" type="submit" name="operation" value={reply.hide_status === 'HIDDEN' ? 'unhide' : 'hide'}>{reply.hide_status === 'HIDDEN' ? 'Unhide' : 'Hide'}</Button>
