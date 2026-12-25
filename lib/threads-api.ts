@@ -27,6 +27,7 @@ export function buildThreadsAuthUrl(state: string) {
 }
 
 export class ThreadsContainerError extends Error {}
+export class ThreadsRequestError extends Error {}
 
 async function request<T>(operation: string, path: string, schema: z.ZodType<T>, params: Record<string, string>, { token, post = false }: { token?: string; post?: boolean } = {}): Promise<T> {
   const url = new URL(graph + path)
@@ -38,16 +39,16 @@ async function request<T>(operation: string, path: string, schema: z.ZodType<T>,
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8_000) })
   } catch {
-    throw new Error(`Threads: ${operation} did not receive a response. Try again.`)
+    throw new ThreadsRequestError(`Threads: ${operation} did not receive a response. Try again.`)
   }
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     const provider = z.object({ error: z.object({ code: z.number().int().optional(), error_subcode: z.number().int().optional() }) }).safeParse(body)
     const codes = provider.data?.error
-    throw new Error(`Threads: ${operation} failed (HTTP ${response.status}${codes?.code !== undefined ? `, code ${codes.code}${codes.error_subcode !== undefined ? `/${codes.error_subcode}` : ''}` : ''}).`)
+    throw new ThreadsRequestError(`Threads: ${operation} failed (HTTP ${response.status}${codes?.code !== undefined ? `, code ${codes.code}${codes.error_subcode !== undefined ? `/${codes.error_subcode}` : ''}` : ''}).`)
   }
   const parsed = schema.safeParse(body)
-  if (!parsed.success) throw new Error(`Threads: ${operation} returned an unexpected response.`)
+  if (!parsed.success) throw new ThreadsRequestError(`Threads: ${operation} returned an unexpected response.`)
   return parsed.data
 }
 
@@ -121,7 +122,7 @@ export async function getThreadReplies(mediaId: string, token: string, after?: s
 export async function manageReplyVisibility(replyId: string, hide: boolean, token: string) {
   const result = await request('change reply visibility', `/v1.0/${encodeURIComponent(replyId)}/manage_reply`, z.object({ success: z.boolean() }),
     { hide: String(hide) }, { token, post: true })
-  if (!result.success) throw new Error('Threads did not confirm the visibility change.')
+  if (!result.success) throw new ThreadsRequestError('Threads did not confirm the visibility change.')
 }
 
 export async function getPostInsights(mediaId: string, token: string) {
