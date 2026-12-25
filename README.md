@@ -4,8 +4,10 @@ Threads Studio is a private workspace for drafting, scheduling, and publishing M
 
 1. Run `npm ci`. Fill the variables in `.env.example` in a gitignored `.env` or `.env.local`.
 2. Run `npm run db:migrate` against the intended Supabase project. Use migrations, not schema push: the custom migration configures RLS, grants, and Realtime. No Supabase service-role key is needed.
-3. Enable email/password authentication in Supabase, disable public signups for a solo workspace, and provision your user under **Authentication → Users**. If using a PKCE redirect flow, allowlist the app's `/auth/callback` URL.
+3. [Set up Google OAuth](https://supabase.com/docs/guides/auth/social-login/auth-google). In Google Cloud, create a Web application OAuth client and register the callback shown in Supabase's Google provider settings (usually `https://<project-ref>.supabase.co/auth/v1/callback`). In Supabase **Authentication → Sign In / Providers**, enable Google and enter the client ID and secret there, not in the app environment. In **Authentication → URL Configuration**, set the Site URL to your app and allowlist the app callback (e.g. `http://localhost:3000/auth/callback` and `https://<app-domain>/auth/callback` for the deployed app).
 4. Run `npm run dev` and sign in at `http://localhost:3000/login`.
+
+For a private workspace, keep public signups disabled and provision approved users under **Authentication → Users**. If you already have a workspace, test Google sign-in with the same verified email and confirm that your existing drafts are visible before disabling the Email provider. Do not delete or recreate your Supabase user.
 
 The composer reopens the latest server draft or recovers pending edits from this browser. Edits are stored immediately on this device and sent to the server after a 600 ms pause. Avoid shared browser profiles: recovery copies are scoped to the Supabase user but are stored as plain text in browser storage until synced. Drafts can exceed 500 UTF-8 bytes per post so edits are not lost. New posts must be nonempty and at most 500 UTF-8 bytes before they can be scheduled or published.
 
