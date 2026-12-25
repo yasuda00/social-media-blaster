@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { Button } from '@/components/ui/button'
 import { decryptToken } from '@/lib/crypto'
 import { requireUser } from '@/lib/supabase/auth'
@@ -10,14 +11,22 @@ const errors: Record<string, string> = {
   denied: 'Threads authorization was not completed.', exchange: 'Could not connect to Threads. Check the app configuration and try again.',
 }
 
+async function PublishingQuota({ account, active }: {
+  account: NonNullable<Awaited<ReturnType<typeof findThreadsAccount>>>
+  active: boolean
+}) {
+  const quota = active ? await (async () => getPublishingLimit(account.threadsUserId, decryptToken(account.encryptedAccessToken)))().catch(() => null) : null
+  if (!quota) return <p className="text-sm text-muted-foreground">Live quota unavailable.</p>
+  const limit = quota.config?.quota_total ?? DAILY_PUBLISH_LIMIT
+  return <><progress className="h-3 w-full accent-primary" aria-label="Daily Publishing Quota" max={limit} value={quota.quota_usage} /><p className="text-sm text-muted-foreground">{quota.quota_usage} / {limit} posts in the last 24 hours</p></>
+}
+
 export default async function SettingsPage({ searchParams }: PageProps<'/settings'>) {
   const user = await requireUser()
   const params = await searchParams
   const account = await findThreadsAccount(user.id)
   const now = new Date().getTime()
   const days = account ? Math.max(0, Math.ceil((account.tokenExpiresAt.getTime() - now) / 86_400_000)) : 0
-  const quota = account && days ? await (async () => getPublishingLimit(account.threadsUserId, decryptToken(account.encryptedAccessToken)))().catch(() => null) : null
-  const limit = quota?.config?.quota_total ?? DAILY_PUBLISH_LIMIT
   const error = typeof params.error === 'string' && Object.hasOwn(errors, params.error) ? errors[params.error] : null
   return <div className="mx-auto max-w-3xl space-y-5">
     <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
@@ -39,7 +48,9 @@ export default async function SettingsPage({ searchParams }: PageProps<'/setting
     </section>
     {account && <section className="space-y-2 rounded-2xl border bg-card p-5">
       <h2 className="font-semibold">Daily Publishing Quota</h2>
-      {quota ? <><progress className="h-3 w-full accent-primary" aria-label="Daily Publishing Quota" max={limit} value={quota.quota_usage} /><p className="text-sm text-muted-foreground">{quota.quota_usage} / {limit} posts in the last 24 hours</p></> : <p className="text-sm text-muted-foreground">Live quota unavailable.</p>}
+      <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading live quota…</p>}>
+        <PublishingQuota account={account} active={days > 0} />
+      </Suspense>
     </section>}
   </div>
 }
