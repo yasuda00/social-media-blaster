@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798148007274,
+      "tag": "0000_threads_studio",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798148021048,
+      "tag": "0001_threads_owner_realtime",
+      "breakpoints": true
+    }
+  ]
+}

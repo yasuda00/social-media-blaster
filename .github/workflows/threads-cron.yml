@@ -1,0 +1,24 @@
+name: Threads scheduler
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: threads-cron
+  cancel-in-progress: false
+
+jobs:
+  schedule:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      APP_URL: ${{ secrets.APP_URL }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Run the Threads scheduler
+        run: |
+          curl --fail-with-body -sS --max-time 310 -X POST "${APP_URL%/}/api/cron/run" -H "Authorization: Bearer ${CRON_SECRET}"

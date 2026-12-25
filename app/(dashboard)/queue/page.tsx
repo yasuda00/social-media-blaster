@@ -1,0 +1,51 @@
+import { and, eq, inArray } from 'drizzle-orm'
+import Link from 'next/link'
+import { Button } from '@/components/ui/button'
+import { threadItems } from '@/lib/db/schema'
+import { STALE_PUBLISH_MS } from '@/lib/publishing-state'
+import { requireUser } from '@/lib/supabase/auth'
+import { listOwnedChains } from '@/lib/thread-queries'
+import { changeQueueAction } from './actions'
+import { Insights, QueuePublish } from './controls'
+
+const tabs = { scheduled: 'Scheduled', partial_failure: 'Needs Retry', draft: 'Drafts', published: 'Published' } as const
+
+export default async function QueuePage({ searchParams }: PageProps<'/queue'>) {
+  const user = await requireUser()
+  const { tab } = await searchParams
+  const filter = typeof tab === 'string' && Object.hasOwn(tabs, tab) ? tab as keyof typeof tabs : 'scheduled'
+  const all = await listOwnedChains(user.id)
+  const now = new Date().getTime()
+  const rows = all.filter(({ chain }) => chain.status === filter || (chain.status === 'publishing' &&
+    (now - chain.updatedAt.getTime() >= STALE_PUBLISH_MS ? filter === 'partial_failure' : filter === 'scheduled'))).reverse()
+  const failedIds = rows.filter(({ chain }) => chain.status === 'partial_failure').map(({ chain }) => chain.id)
+  const { db } = await import('@/lib/db')
+  const failures = failedIds.length ? await db.select().from(threadItems).where(and(inArray(threadItems.chainId, failedIds), eq(threadItems.status, 'failed'))).orderBy(threadItems.position) : []
+  return <div className="mx-auto max-w-3xl space-y-5">
+    <h1 className="text-3xl font-semibold tracking-tight">Queue</h1>
+    <nav aria-label="Queue filters" className="flex flex-wrap gap-2">{Object.entries(tabs).map(([status, label]) =>
+      <Link key={status} href={`/queue?tab=${status}`} aria-current={filter === status ? 'page' : undefined}
+        className={`rounded-lg border px-3 py-1.5 text-sm ${filter === status ? 'bg-primary text-primary-foreground' : 'bg-card'}`}>{label}</Link>)}</nav>
+    {!rows.length && <p className="text-sm text-muted-foreground">Nothing in {tabs[filter]}.</p>}
+    {rows.map(({ chain, root }) => {
+      const running = chain.status === 'publishing' && filter === 'scheduled'
+      return <article key={chain.id} className="space-y-3 rounded-2xl border bg-card p-4">
+        <p className="line-clamp-2 break-words font-medium">{root?.content || 'Untitled chain'}</p>
+        {chain.status === 'scheduled' && chain.scheduledFor && <time dateTime={chain.scheduledFor.toISOString()} className="text-sm text-muted-foreground">{chain.scheduledFor.toISOString().replace('T', ' ').slice(0, 16)} UTC</time>}
+        {failures.filter((item) => item.chainId === chain.id).map((item) => <p key={item.id} className="text-sm text-destructive">Post {item.position + 1}: {item.errorMessage ?? 'Publishing failed.'}</p>)}
+        {chain.status === 'publishing' && !running && <p className="text-sm text-muted-foreground">Publishing was interrupted. Resume to recover from the last checkpoint.</p>}
+        <div className="flex flex-wrap items-center gap-2">
+          {chain.status === 'draft' || running ? <Link className="text-sm underline" href={`/composer?chain=${chain.id}`}>{running ? 'View progress' : 'Edit in Composer'}</Link> : null}
+          {chain.status === 'scheduled' && <QueuePublish id={chain.id} label="Publish Now" />}
+          {filter === 'partial_failure' && <QueuePublish id={chain.id} label="Resume Publishing" />}
+          {(chain.status === 'draft' || chain.status === 'scheduled') && <form action={changeQueueAction}>
+            <input type="hidden" name="id" value={chain.id} /><input type="hidden" name="operation" value={chain.status === 'draft' ? 'delete' : 'cancel'} />
+            <Button size="sm" type="submit" variant="outline">{chain.status === 'draft' ? 'Delete' : 'Cancel to Draft'}</Button>
+          </form>}
+          {chain.status === 'published' && root?.permalink && <a className="text-sm underline" href={root.permalink} target="_blank" rel="noreferrer">View on Threads ↗</a>}
+        </div>
+        {chain.status === 'published' && <Insights id={chain.id} />}
+      </article>
+    })}
+  </div>
+}

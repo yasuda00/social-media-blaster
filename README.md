@@ -1,36 +1,22 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Threads Studio
 
-## Getting Started
+Threads Studio is a private workspace for drafting, scheduling, and publishing Meta Threads chains.
 
-First, run the development server:
+1. Run `npm ci`. Fill the variables in `.env.example` in a gitignored `.env` or `.env.local`.
+2. Run `npm run db:migrate` against the intended Supabase project. Use migrations, not schema push: the custom migration configures RLS, grants, and Realtime. No Supabase service-role key is needed.
+3. Enable email/password authentication in Supabase, disable public signups for a solo workspace, and provision your user under **Authentication → Users**. If using a PKCE redirect flow, allowlist the app's `/auth/callback` URL.
+4. Run `npm run dev` and sign in at `http://localhost:3000/login`.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+The composer reopens the latest server draft or recovers pending edits from this browser. Edits are stored immediately on this device and sent to the server after a 600 ms pause. Avoid shared browser profiles: recovery copies are scoped to the Supabase user but are stored as plain text in browser storage until synced. Drafts can exceed 500 UTF-8 bytes per post so edits are not lost. New posts must be nonempty and at most 500 UTF-8 bytes before they can be scheduled or published.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+**Composer AI:** Add `GOOGLE_GENERATIVE_AI_API_KEY` from [Google AI Studio](https://aistudio.google.com/apikey) to your server environment and leave billing disabled on its Google project. Notes to Thread sends your notes to Gemini; Polish sends the selected card and, when available, the preceding card for context. Avoid submitting sensitive material. AI edits use the same draft autosave as manual edits.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Threads and scheduling
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Create a Meta app with the Threads API use case. Set `THREADS_APP_ID`, `THREADS_APP_SECRET`, and `THREADS_REDIRECT_URI` on the app server. Register the exact callback URL in Meta (use the deployment's HTTPS `/api/oauth/threads/callback` in production). Ensure the connecting profile is allowed to use the app and its requested permissions.
+2. Sign in and connect Threads under **Settings**. Disconnect removes the local credential, not the Meta app grant or published posts. Reconnect the same Threads profile to resume an existing chain.
+3. Set `CRON_SECRET` to a strong random value on the deployment. Set the same `CRON_SECRET` and the deployment's base URL as `APP_URL` in GitHub Actions secrets. The default-branch workflow runs every 15 minutes (GitHub can delay runs); there is no Vercel cron. Run **Threads scheduler** manually to verify deployment configuration.
 
-## Learn More
+A scheduled time is entered in the browser's timezone and stored in UTC. If publishing stops, **Queue → Needs Retry** resumes at the failed card. Interrupted runs become recoverable after six minutes; the scheduler also picks them up. A retry reuses the stored Meta container after an uncertain publish and never republishes a card with a stored Threads post ID. Expired tokens need reconnection; the scheduler renews unexpired tokens within ten days of expiry.
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Checks: `npx tsc --noEmit`, `npm run lint`, `npm run build`, and `node --conditions=react-server --test tests/*.test.mjs`. Set `THREADS_TEST_DATABASE_URL` to a disposable `127.0.0.1` PostgreSQL database named `threads_phase3_test` with the Threads schema applied to enable the publisher integration test.

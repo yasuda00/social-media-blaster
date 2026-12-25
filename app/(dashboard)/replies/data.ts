@@ -1,0 +1,16 @@
+import 'server-only'
+import { and, eq } from 'drizzle-orm'
+import { decryptToken } from '@/lib/crypto'
+import { threadChains, threadItems } from '@/lib/db/schema'
+import { findThreadsAccount } from '@/lib/threads-accounts'
+
+export async function getReplyContext(userId: string, id: string) {
+  const { db } = await import('@/lib/db')
+  const [root] = await db.select({ accountId: threadChains.accountId, mediaId: threadItems.publishedPostId })
+    .from(threadChains).innerJoin(threadItems, eq(threadItems.chainId, threadChains.id))
+    .where(and(eq(threadChains.id, id), eq(threadChains.userId, userId), eq(threadItems.status, 'published'), eq(threadItems.position, 0)))
+  if (!root?.mediaId || !root.accountId) return null
+  const account = await findThreadsAccount(userId, root.accountId)
+  if (!account || account.tokenExpiresAt.getTime() <= Date.now()) return null
+  return { mediaId: root.mediaId, threadsUserId: account.threadsUserId, token: decryptToken(account.encryptedAccessToken) }
+}
