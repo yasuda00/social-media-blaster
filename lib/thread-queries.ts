@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, eq } from 'drizzle-orm'
+import { and, desc, eq, type SQL } from 'drizzle-orm'
 import { threadChains, threadItems } from '@/lib/db/schema'
 
 export async function getOwnedChain(userId: string, chainId: string) {
@@ -10,9 +10,9 @@ export async function getOwnedChain(userId: string, chainId: string) {
   return rows.length ? { chain: rows[0].chain, items: rows.flatMap(({ item }) => item ? [item] : []) } : null
 }
 
-export async function listOwnedChains(userId: string) {
+export async function listOwnedChains(userId: string, filter: SQL | undefined) {
   const { db } = await import('@/lib/db')
   return db.select({ chain: threadChains, root: threadItems }).from(threadChains)
     .leftJoin(threadItems, and(eq(threadItems.chainId, threadChains.id), eq(threadItems.position, 0)))
-    .where(eq(threadChains.userId, userId)).orderBy(threadChains.updatedAt)
+    .where(and(eq(threadChains.userId, userId), filter)).orderBy(desc(threadChains.updatedAt))
 }

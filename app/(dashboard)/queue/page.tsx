@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
-import { threadItems } from '@/lib/db/schema'
+import { threadChains, threadItems } from '@/lib/db/schema'
 import { STALE_PUBLISH_MS } from '@/lib/publishing-state'
 import { requireUser } from '@/lib/supabase/auth'
 import { listOwnedChains } from '@/lib/thread-queries'
@@ -14,10 +14,13 @@ export default async function QueuePage({ searchParams }: PageProps<'/queue'>) {
   const user = await requireUser()
   const { tab } = await searchParams
   const filter = typeof tab === 'string' && Object.hasOwn(tabs, tab) ? tab as keyof typeof tabs : 'scheduled'
-  const all = await listOwnedChains(user.id)
-  const now = new Date().getTime()
-  const rows = all.filter(({ chain }) => chain.status === filter || (chain.status === 'publishing' &&
-    (now - chain.updatedAt.getTime() >= STALE_PUBLISH_MS ? filter === 'partial_failure' : filter === 'scheduled'))).reverse()
+  const includesPublishing = filter === 'scheduled' || filter === 'partial_failure'
+  const candidates = await listOwnedChains(user.id, inArray(threadChains.status,
+    includesPublishing ? [filter, 'publishing'] : [filter]))
+  // A publishing chain can cross the retry threshold while the query runs.
+  const cutoff = new Date().getTime() - STALE_PUBLISH_MS
+  const rows = candidates.filter(({ chain }) => chain.status !== 'publishing' ||
+    (chain.updatedAt.getTime() <= cutoff ? filter === 'partial_failure' : filter === 'scheduled'))
   const failedIds = rows.filter(({ chain }) => chain.status === 'partial_failure').map(({ chain }) => chain.id)
   const { db } = await import('@/lib/db')
   const failures = failedIds.length ? await db.select().from(threadItems).where(and(inArray(threadItems.chainId, failedIds), eq(threadItems.status, 'failed'))).orderBy(threadItems.position) : []

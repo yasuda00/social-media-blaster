@@ -29,6 +29,18 @@ registerHooks({
 const api = await import('../lib/threads-api.ts')
 const { POST: cron } = await import('../app/api/cron/run/route.ts')
 
+test('Composer reuses saved draft metadata and sends only editable post fields', async () => {
+  const { draftSnapshot } = await import('../app/(dashboard)/composer/drafts.ts')
+  const updatedAt = new Date('2026-01-01T00:00:00Z')
+  const chain = { id: 'chain', topicTag: 'topic', replyControl: 'everyone', updatedAt }
+  assert.deepEqual(draftSnapshot(chain, [{ id: 'post', content: 'saved', containerId: 'internal' }]), {
+    draft: { id: 'chain', topicTag: 'topic', replyControl: 'everyone', posts: [{ id: 'post', content: 'saved' }] },
+    revision: updatedAt.toISOString(),
+  })
+  assert.equal(draftSnapshot(chain, []).draft.posts[0].content, '')
+  assert.equal(draftSnapshot(undefined, []).revision, null)
+})
+
 test('OAuth requests all scopes and exchanges both tokens without leaking provider errors', async (t) => {
   setEnv(t, 'THREADS_APP_ID', '100')
   setEnv(t, 'THREADS_APP_SECRET', 'fixture-secret')
