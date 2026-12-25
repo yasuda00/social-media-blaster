@@ -9,7 +9,7 @@ const id = z.object({ id: z.string().regex(/^\d+$/) })
 const shortToken = z.object({ access_token: z.string().min(1) })
 const longToken = shortToken.extend({ expires_in: z.number().int().positive() })
 const container = z.object({ status: z.string(), error_message: z.string().nullish() })
-const reply = id.extend({ text: z.string().nullish(), username: z.string().nullish(), timestamp: z.string(), hide_status: z.string().nullish() })
+const reply = id.extend({ text: z.string().nullish(), username: z.string(), timestamp: z.string(), hide_status: z.string().nullish(), replied_to: id.nullish() })
 const replies = z.object({ data: z.array(reply), paging: z.object({ next: z.string().optional(), cursors: z.object({ after: z.string().optional() }).optional() }).optional() })
 export const insightMetrics = ['views', 'likes', 'replies', 'reposts', 'quotes'] as const
 export const DAILY_PUBLISH_LIMIT = 250
@@ -27,8 +27,6 @@ export function buildThreadsAuthUrl(state: string) {
 }
 
 export class ThreadsContainerError extends Error {}
-// Messages are built here from fixed operations and numeric provider codes only.
-export class ThreadsRequestError extends Error {}
 
 async function request<T>(operation: string, path: string, schema: z.ZodType<T>, params: Record<string, string>, { token, post = false }: { token?: string; post?: boolean } = {}): Promise<T> {
   const url = new URL(graph + path)
@@ -40,16 +38,16 @@ async function request<T>(operation: string, path: string, schema: z.ZodType<T>,
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8_000) })
   } catch {
-    throw new ThreadsRequestError(`Threads: ${operation} did not receive a response. Try again.`)
+    throw new Error(`Threads: ${operation} did not receive a response. Try again.`)
   }
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     const provider = z.object({ error: z.object({ code: z.number().int().optional(), error_subcode: z.number().int().optional() }) }).safeParse(body)
     const codes = provider.data?.error
-    throw new ThreadsRequestError(`Threads: ${operation} failed (HTTP ${response.status}${codes?.code !== undefined ? `, code ${codes.code}${codes.error_subcode !== undefined ? `/${codes.error_subcode}` : ''}` : ''}).`)
+    throw new Error(`Threads: ${operation} failed (HTTP ${response.status}${codes?.code !== undefined ? `, code ${codes.code}${codes.error_subcode !== undefined ? `/${codes.error_subcode}` : ''}` : ''}).`)
   }
   const parsed = schema.safeParse(body)
-  if (!parsed.success) throw new ThreadsRequestError(`Threads: ${operation} returned an unexpected response.`)
+  if (!parsed.success) throw new Error(`Threads: ${operation} returned an unexpected response.`)
   return parsed.data
 }
 
@@ -114,17 +112,16 @@ export async function getPostPermalink(mediaId: string, token: string) {
   return url.href
 }
 
-export async function getThreadReplies(mediaId: string, token: string, after?: string, includeNested = false) {
-  const edge = includeNested ? 'conversation' : 'replies'
-  const page = await request('read replies', `/v1.0/${encodeURIComponent(mediaId)}/${edge}`, replies,
-    { fields: 'id,text,username,timestamp,hide_status', limit: '50', ...(after ? { after } : {}) }, { token })
+export async function getThreadReplies(mediaId: string, token: string, after?: string) {
+  const page = await request('read replies', `/v1.0/${encodeURIComponent(mediaId)}/conversation`, replies,
+    { fields: 'id,text,username,timestamp,hide_status,replied_to', limit: '50', ...(after ? { after } : {}) }, { token })
   return { replies: page.data, next: page.paging?.next ? page.paging.cursors?.after : undefined }
 }
 
 export async function manageReplyVisibility(replyId: string, hide: boolean, token: string) {
   const result = await request('change reply visibility', `/v1.0/${encodeURIComponent(replyId)}/manage_reply`, z.object({ success: z.boolean() }),
     { hide: String(hide) }, { token, post: true })
-  if (!result.success) throw new ThreadsRequestError('Threads: change reply visibility returned success=false.')
+  if (!result.success) throw new Error('Threads did not confirm the visibility change.')
 }
 
 export async function getPostInsights(mediaId: string, token: string) {

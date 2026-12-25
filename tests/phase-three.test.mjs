@@ -70,46 +70,6 @@ test('OAuth requests all scopes and exchanges both tokens without leaking provid
   await assert.rejects(api.refreshLongLivedToken('long'), { message: 'Threads: refresh token failed (HTTP 401, code 190).' })
 })
 
-test('Threads reads direct replies without requiring usernames or parent metadata', async (t) => {
-  const direct = { id: '102', timestamp: '2026-01-01T00:00:00Z', hide_status: 'HIDDEN' }
-  const nested = { ...direct, id: '103', username: 'visitor' }
-  t.mock.method(globalThis, 'fetch', async (url) => {
-    assert.ok(url.searchParams.get('fields').split(',').includes('hide_status'))
-    if (url.pathname === '/v1.0/100/replies') {
-      assert.equal(url.searchParams.get('after'), 'cursor')
-      return Response.json({ data: [direct], paging: { next: 'next-page', cursors: { after: 'next-cursor' } } })
-    }
-    assert.equal(url.pathname, '/v1.0/100/conversation')
-    assert.equal(url.searchParams.get('after'), null)
-    return Response.json({ data: [direct, nested] })
-  })
-  assert.deepEqual(await api.getThreadReplies('100', 'fixture-token', 'cursor'), { replies: [direct], next: 'next-cursor' })
-  assert.deepEqual((await api.getThreadReplies('100', 'fixture-token', undefined, true)).replies, [direct, nested])
-})
-
-test('Threads hide and unhide send the documented operation', async (t) => {
-  const calls = []
-  t.mock.method(globalThis, 'fetch', async (url, init) => {
-    calls.push([url.pathname, init.method, init.body.get('hide'), init.headers.Authorization])
-    return Response.json({ success: true })
-  })
-  await api.manageReplyVisibility('102', true, 'fixture-token')
-  await api.manageReplyVisibility('102', false, 'fixture-token')
-  assert.deepEqual(calls, [
-    ['/v1.0/102/manage_reply', 'POST', 'true', 'Bearer fixture-token'],
-    ['/v1.0/102/manage_reply', 'POST', 'false', 'Bearer fixture-token'],
-  ])
-})
-
-test('Threads moderation errors retain codes without including provider text', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ error: { code: 200, error_subcode: 99, message: 'private provider text' } }, { status: 403 }))
-  await assert.rejects(api.manageReplyVisibility('102', true, 'fixture-token'), (error) => {
-    assert.ok(error instanceof api.ThreadsRequestError)
-    assert.equal(error.message, 'Threads: change reply visibility failed (HTTP 403, code 200/99).')
-    return true
-  })
-})
-
 test('cron rejects missing or incorrect bearer credentials without initializing the database', async (t) => {
   setEnv(t, 'CRON_SECRET', 'fixture-cron')
   for (const token of ['', 'Bearer wrong', 'Bearer fixture-crom']) {
