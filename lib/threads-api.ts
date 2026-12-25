@@ -148,6 +148,9 @@ export async function getThreadReplies(mediaId: string, token: string, after?: s
   const page = await request('read replies', `/v1.0/${encodeURIComponent(mediaId)}/conversation`, replies,
     { fields: 'id,text,username,timestamp,hide_status,replied_to,is_reply_owned_by_me', limit: '50', ...(after ? { after } : {}) }, { token })
   console.info('[threads-reply-ownership]', page.data.map((reply) => ({
+    reply_id: reply.id,
+    selected_post_id: mediaId,
+    replied_to_id: reply.replied_to?.id ?? null,
     is_reply_owned_by_me: reply.is_reply_owned_by_me ?? null,
     is_direct_reply: reply.replied_to?.id === mediaId,
     can_moderate: canModerateReply(reply, mediaId),
