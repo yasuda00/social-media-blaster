@@ -36,6 +36,9 @@ export default async function SettingsPage({ searchParams }: PageProps<'/setting
         <Button nativeButton={false} render={<a href="/api/oauth/threads/start" />}>{account ? 'Reconnect' : 'Connect Threads'}</Button>
         {account && <form action={disconnectThreadsAction}><input type="hidden" name="account" value={account.id} /><Button type="submit" variant="outline">Disconnect</Button></form>}
       </div>
+      <p className="text-sm text-muted-foreground">
+        Invited as a tester? Open <a className="underline underline-offset-4" href="https://www.threads.com/settings/account" target="_blank" rel="noopener noreferrer">Threads account settings</a>, go to Website permissions, and accept the invite with the same Threads account you want to connect. Then return here and try again.
+      </p>
     </section>
     {account && <section className="space-y-2 rounded-2xl border bg-card p-5">
       <h2 className="font-semibold">Daily Publishing Quota</h2>
