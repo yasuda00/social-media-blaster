@@ -9,7 +9,7 @@ const id = z.object({ id: z.string().regex(/^\d+$/) })
 const shortToken = z.object({ access_token: z.string().min(1) })
 const longToken = shortToken.extend({ expires_in: z.number().int().positive() })
 const container = z.object({ status: z.string(), error_message: z.string().nullish() })
-const reply = id.extend({ text: z.string().nullish(), username: z.string(), timestamp: z.string(), hide_status: z.string().nullish(), replied_to: id.nullish(), is_reply_owned_by_me: z.boolean().nullish() })
+const reply = id.extend({ text: z.string().nullish(), username: z.string().nullish(), timestamp: z.string(), hide_status: z.string().nullish() })
 const replies = z.object({ data: z.array(reply), paging: z.object({ next: z.string().optional(), cursors: z.object({ after: z.string().optional() }).optional() }).optional() })
 export const insightMetrics = ['views', 'likes', 'replies', 'reposts', 'quotes'] as const
 export const DAILY_PUBLISH_LIMIT = 250
@@ -114,18 +114,11 @@ export async function getPostPermalink(mediaId: string, token: string) {
   return url.href
 }
 
-export async function getThreadReplies(mediaId: string, token: string, after?: string) {
-  const page = await request('read replies', `/v1.0/${encodeURIComponent(mediaId)}/conversation`, replies,
-    { fields: 'id,text,username,timestamp,hide_status,replied_to,is_reply_owned_by_me', limit: '50', ...(after ? { after } : {}) }, { token })
+export async function getThreadReplies(mediaId: string, token: string, after?: string, includeNested = false) {
+  const edge = includeNested ? 'conversation' : 'replies'
+  const page = await request('read replies', `/v1.0/${encodeURIComponent(mediaId)}/${edge}`, replies,
+    { fields: 'id,text,username,timestamp,hide_status', limit: '50', ...(after ? { after } : {}) }, { token })
   return { replies: page.data, next: page.paging?.next ? page.paging.cursors?.after : undefined }
-}
-
-export function canModerateReply(item: z.infer<typeof reply>, mediaId: string, accountUsername: string) {
-  if (item.replied_to?.id !== mediaId || item.is_reply_owned_by_me === true) return false
-  const author = item.username.trim().toLowerCase()
-  const account = accountUsername.trim().toLowerCase()
-  if (author && account) return author !== account
-  return item.is_reply_owned_by_me === false
 }
 
 export async function manageReplyVisibility(replyId: string, hide: boolean, token: string) {

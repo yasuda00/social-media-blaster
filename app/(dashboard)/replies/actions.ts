@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { validPost } from '@/lib/publisher'
 import { requireUser } from '@/lib/supabase/auth'
-import { canModerateReply, createTextContainer, getThreadReplies, manageReplyVisibility, publishContainer, ThreadsRequestError, waitForContainerReady } from '@/lib/threads-api'
+import { createTextContainer, getThreadReplies, manageReplyVisibility, publishContainer, ThreadsRequestError, waitForContainerReady } from '@/lib/threads-api'
 import { getReplyContext } from './data'
 
 export async function replyAction(form: FormData) {
@@ -16,7 +16,8 @@ export async function replyAction(form: FormData) {
   const cursor = z.string().max(2048).safeParse(form.get('after'))
   const operation = form.get('operation')
   const text = form.get('text')
-  const path = `/replies?chain=${chain.data}`
+  const includeNested = operation === 'reply' && form.get('view') === 'all'
+  const path = `/replies?chain=${chain.data}${includeNested ? '&view=all' : ''}`
   const fail = (error: string) => redirect(`${path}&error=${error}`)
   if (!target.success || !['hide', 'unhide', 'reply'].includes(String(operation))) return fail('invalid')
   if (operation === 'reply' && (typeof text !== 'string' || !validPost(text))) return fail('length')
@@ -28,9 +29,8 @@ export async function replyAction(form: FormData) {
     else {
       const { mediaId, token, threadsUserId } = context
       const rootReply = target.data === mediaId && operation === 'reply'
-      const page = rootReply ? null : await getThreadReplies(mediaId, token, cursor.data)
-      const reply = page?.replies.find(({ id }) => id === target.data)
-      if (!rootReply && (!reply || (operation !== 'reply' && !canModerateReply(reply, mediaId, context.username)))) result = 'invalid'
+      const page = rootReply ? null : await getThreadReplies(mediaId, token, cursor.data, includeNested)
+      if (!rootReply && !page?.replies.some(({ id }) => id === target.data)) result = 'invalid'
       else if (operation === 'reply' && typeof text === 'string') {
         const container = await createTextContainer({ threadsUserId, token, text, replyToId: target.data })
         await waitForContainerReady(container, token)
