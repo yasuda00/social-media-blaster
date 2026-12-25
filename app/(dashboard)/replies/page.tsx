@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { threadItems } from '@/lib/db/schema'
 import { requireUser } from '@/lib/supabase/auth'
 import { listOwnedChains } from '@/lib/thread-queries'
-import { canModerateReply, getThreadReplies } from '@/lib/threads-api'
+import { getThreadReplies } from '@/lib/threads-api'
 import { replyAction } from './actions'
 import { getReplyAccount } from './data'
 
@@ -66,11 +66,6 @@ async function Conversation({ userId, chainId, accountId, mediaId, after }: {
         <time className="text-xs text-muted-foreground" dateTime={reply.timestamp}>{reply.timestamp.replace('T', ' ')}</time>
         {reply.hide_status === 'HIDDEN' && <p className="text-xs text-muted-foreground">Hidden</p>}
         <p className="whitespace-pre-wrap break-words">{reply.text}</p>
-        {canModerateReply(reply, context.mediaId) && <form action={replyAction}>
-          <input type="hidden" name="chain" value={chainId} /><input type="hidden" name="target" value={reply.id} />
-          {after && <input type="hidden" name="after" value={after} />}
-          <Button size="sm" variant="outline" type="submit" name="operation" value={reply.hide_status === 'HIDDEN' ? 'unhide' : 'hide'}>{reply.hide_status === 'HIDDEN' ? 'Unhide' : 'Hide'}</Button>
-        </form>}
         <details className="text-sm"><summary className="cursor-pointer">Reply directly</summary><ReplyForm chain={chainId} target={reply.id} after={after} /></details>
       </article>)}
       {after && <Link className="mr-4 text-sm underline" href={`/replies?chain=${chainId}`}>Newest replies</Link>}
