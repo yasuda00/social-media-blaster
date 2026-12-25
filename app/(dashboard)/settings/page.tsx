@@ -4,7 +4,6 @@ import { requireUser } from '@/lib/supabase/auth'
 import { findThreadsAccount } from '@/lib/threads-accounts'
 import { DAILY_PUBLISH_LIMIT, getPublishingLimit } from '@/lib/threads-api'
 import { disconnectThreadsAction } from './actions'
-import { ThreadsConnect } from './threads-connect'
 
 const errors: Record<string, string> = {
   config: 'Threads OAuth is not configured.', state: 'The connection attempt expired or changed. Start again.',
@@ -33,8 +32,10 @@ export default async function SettingsPage({ searchParams }: PageProps<'/setting
         )}
         <div><p>@{account.username}</p><p className="text-sm text-muted-foreground">{days ? `Token expires in ${days} ${days === 1 ? 'day' : 'days'}` : 'Token expired — reconnect to publish.'}</p></div>
       </div> : <p className="text-sm text-muted-foreground">No Threads account connected.</p>}
-      <ThreadsConnect reconnect={Boolean(account)} />
-      {account && <form action={disconnectThreadsAction}><input type="hidden" name="account" value={account.id} /><Button type="submit" variant="outline">Disconnect</Button></form>}
+      <div className="flex flex-wrap gap-2">
+        <Button nativeButton={false} render={<a href="/api/oauth/threads/start" target="_blank" rel="noopener noreferrer" />}>{account ? 'Reconnect' : 'Connect Threads'}</Button>
+        {account && <form action={disconnectThreadsAction}><input type="hidden" name="account" value={account.id} /><Button type="submit" variant="outline">Disconnect</Button></form>}
+      </div>
     </section>
     {account && <section className="space-y-2 rounded-2xl border bg-card p-5">
       <h2 className="font-semibold">Daily Publishing Quota</h2>

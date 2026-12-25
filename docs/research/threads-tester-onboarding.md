@@ -8,12 +8,12 @@ Inspected app revision `3cbc651`. Settings opens Threads authorization in a new 
 
 ## Recommendation
 
-While tester-only, make Settings lead with **Accept tester invite** (links to Threads account settings), then **I’ve accepted — Connect Threads**. Tell users without an invite to ask the app admin and ask testers to use the same active Threads profile in the browser. This is guided onboarding, not an automatic eligibility check; a user can still proceed with a pending invite or the wrong account. If a closed beta needs stronger gating, only enable Connect after an admin verifies acceptance for the invited profile; that still cannot verify which Threads profile is currently active in the browser.
+While tester-only, keep the direct **Connect Threads** / **Reconnect** link that opens authorization in a new tab, and explain the tester invite in the help text next to it. This is guidance only: the user can still proceed with a pending invite or the wrong account, and the raw Threads error can still appear. A confirmation checkbox was tried and dropped — it adds a click without checking anything with Meta. If a closed beta needs stronger gating, only enable Connect after an admin verifies acceptance for the invited profile; that still cannot verify which Threads profile is currently active in the browser.
 
 For general users, obtain Meta App Review approval for the permissions actually requested, then publish the Threads app. This removes the tester-invite requirement, not the normal Threads consent step. The current scope list is in `lib/threads-api.ts:7`.
 
 ## Implementation
 
-Settings now leads first-time connections with **Accept tester invite** and enables **Connect Threads** only after users confirm that they accepted the invite and are signed in to the same profile. Reconnecting remains available without repeating the checklist, with tester-invite help available if needed. Authorization still opens separately, leaving recovery in the original Settings tab. This UI confirmation does not change the OAuth checks or verify a tester's status with Meta.
+Settings shows one **Connect Threads** (or **Reconnect** when an account exists) link to `/api/oauth/threads/start` with `target="_blank"`, so authorization opens separately and recovery stays in the original Settings tab. Nothing else is rendered — no checklist and no help copy; the OAuth route is unchanged.
 
 The research was based on public documentation and app source, not a live OAuth or Meta dashboard check.
