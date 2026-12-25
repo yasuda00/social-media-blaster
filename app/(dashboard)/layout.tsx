@@ -1,6 +1,9 @@
 import { Suspense, type ReactNode } from 'react'
+import { Separator } from '@/components/ui/separator'
+import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { requireUser } from '@/lib/supabase/auth'
-import { DashboardNav } from './nav'
+import { DashboardNav, DashboardSection } from './nav'
 
 async function WorkspaceNav() {
   const user = await requireUser()
@@ -9,11 +12,20 @@ async function WorkspaceNav() {
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-dvh bg-muted/40 md:grid md:grid-cols-[220px_minmax(0,1fr)]">
-      <Suspense fallback={<div aria-hidden="true" className="h-36 border-b bg-background min-[400px]:h-28 md:hidden" />}>
-        <WorkspaceNav />
-      </Suspense>
-      <main className="min-w-0 px-4 py-8 sm:px-8 sm:py-12 md:col-start-2 md:row-start-1">{children}</main>
-    </div>
+    <SidebarProvider>
+      <TooltipProvider>
+        <Suspense fallback={<div aria-hidden="true" className="hidden w-(--sidebar-width) shrink-0 border-r border-sidebar-border bg-sidebar md:block" />}>
+          <WorkspaceNav />
+        </Suspense>
+        <SidebarInset className="min-w-0">
+          <header className="flex h-16 shrink-0 items-center gap-3 border-b px-4 transition-[height] group-has-data-[collapsible=icon]/sidebar-wrapper:h-12 motion-reduce:transition-none sm:px-6">
+            <SidebarTrigger />
+            <Separator orientation="vertical" className="data-vertical:h-4 data-vertical:self-auto" />
+            <DashboardSection />
+          </header>
+          <div className="px-4 py-8 sm:px-8 sm:py-12">{children}</div>
+        </SidebarInset>
+      </TooltipProvider>
+    </SidebarProvider>
   )
 }
