@@ -19,7 +19,7 @@ export function ThreadList({ threads, selected }: { threads: { id: string; conte
   </div>
 
   return <>
-    <aside className="hidden min-w-0 border-r pr-5 lg:block"><ScrollArea className="sticky top-0 h-[calc(100svh-10rem)]">{content}</ScrollArea></aside>
-    <div className="mb-5 lg:hidden"><Sheet open={open} onOpenChange={setOpen}><SheetTrigger render={<Button variant="outline" />}><Menu /> Threads</SheetTrigger><SheetContent side="left"><SheetHeader><SheetTitle>Published threads</SheetTitle></SheetHeader><ScrollArea className="min-h-0 flex-1"><div className="px-4 pb-4">{content}</div></ScrollArea></SheetContent></Sheet></div>
+    <aside className="hidden min-h-0 min-w-0 border-r pr-5 lg:block"><ScrollArea className="h-full"><div className="py-12">{content}</div></ScrollArea></aside>
+    <div className="shrink-0 pt-8 lg:hidden"><Sheet open={open} onOpenChange={setOpen}><SheetTrigger render={<Button variant="outline" />}><Menu /> Threads</SheetTrigger><SheetContent side="left"><SheetHeader><SheetTitle>Published threads</SheetTitle></SheetHeader><ScrollArea className="min-h-0 flex-1"><div className="px-4 pb-4">{content}</div></ScrollArea></SheetContent></Sheet></div>
   </>
 }

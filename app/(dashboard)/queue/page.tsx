@@ -2,6 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { Button } from '@/components/ui/button'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { threadChains, threadItems } from '@/lib/db/schema'
 import { STALE_PUBLISH_MS } from '@/lib/publishing-state'
 import { requireUser } from '@/lib/supabase/auth'
@@ -21,12 +22,12 @@ function QueueFilters({ filter }: { filter?: Filter }) {
 }
 
 export default function QueuePage({ searchParams }: PageProps<'/queue'>) {
-  return <div className="mx-auto max-w-3xl space-y-5">
+  return <ScrollArea className="h-full"><div className="mx-auto max-w-3xl space-y-5 px-4 py-8 sm:px-8 sm:py-12">
     <h1 className="text-3xl font-semibold tracking-tight">Queue</h1>
     <Suspense fallback={<><QueueFilters /><p role="status" className="text-sm text-muted-foreground">Loading queue…</p></>}>
       <QueueContent searchParams={searchParams} />
     </Suspense>
-  </div>
+  </div></ScrollArea>
 }
 
 async function findFailures(ids: string[]) {

@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 import { and, eq, ne } from 'drizzle-orm'
 import { Button } from '@/components/ui/button'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { threadItems } from '@/lib/db/schema'
 import { requireUser } from '@/lib/supabase/auth'
 import { listOwnedChains } from '@/lib/thread-queries'
@@ -37,16 +38,16 @@ export default async function RepliesPage({ searchParams }: PageProps<'/replies'
   const selected = roots.find(({ chain }) => chain.id === params.chain)
   const after = typeof params.after === 'string' && params.after.length <= 2048 ? params.after : undefined
   const error = typeof params.error === 'string' && Object.hasOwn(errors, params.error) ? errors[params.error] : null
-  return <div className="mx-auto max-w-7xl lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-8">
+  return <div className="mx-auto flex h-full max-w-7xl flex-col px-4 sm:px-8 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-8">
     <ThreadList threads={roots.map(({ chain, root }) => ({ id: chain.id, content: root?.content || '' }))} selected={selected?.chain.id} />
-    <div className="min-w-0 space-y-5">
+    <ScrollArea className="min-h-0 min-w-0 flex-1 lg:h-full"><div className="space-y-5 py-8 sm:py-12">
       <h1 className="text-3xl font-semibold tracking-tight">Replies</h1>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {params.updated === '1' && <p role="status" className="text-sm">Threads confirmed the change.</p>}
       {selected ? <Suspense key={JSON.stringify([selected.chain.id, after])} fallback={<p role="status" className="text-sm text-muted-foreground">Loading replies…</p>}>
         <Conversation userId={user.id} chainId={selected.chain.id} accountId={selected.chain.accountId} mediaId={selected.root?.publishedPostId ?? null} after={after} />
       </Suspense> : !!roots.length && <p className="text-sm text-muted-foreground">Select a thread to view its replies.</p>}
-    </div>
+    </div></ScrollArea>
   </div>
 }
 

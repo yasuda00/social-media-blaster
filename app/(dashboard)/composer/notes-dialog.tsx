@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { LoaderCircle, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { MAX_AI_TEXT, tones, type Tone } from '@/lib/ai/thread'
 
 export type Preview = { posts: { content: string }[]; apply: () => void }
@@ -22,9 +23,9 @@ export function NotesEditor({ busy, notes, setNotes, tone, setTone, onGenerate, 
         <DialogDescription>{preview ? 'Review the generated posts before replacing your current cards.' : 'Send your notes to Gemini to generate a thread preview.'}</DialogDescription>
       </DialogHeader>
       {preview ? <>
-        <ol className="grid max-h-[45dvh] list-decimal gap-3 overflow-y-auto ps-6">
+        <ScrollArea className="h-[45dvh]"><ol className="grid list-decimal gap-3 ps-6">
           {preview.posts.map(({ content }, index) => <li key={index} className="break-words whitespace-pre-wrap">{content}</li>)}
-        </ol>
+        </ol></ScrollArea>
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => { setPreview(undefined); setError('') }}>Back to notes</Button>
           <Button onClick={() => {

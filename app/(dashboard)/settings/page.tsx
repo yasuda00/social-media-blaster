@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { Button } from '@/components/ui/button'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { decryptToken } from '@/lib/crypto'
 import { requireUser } from '@/lib/supabase/auth'
 import { findThreadsAccount } from '@/lib/threads-accounts'
@@ -27,7 +28,7 @@ export default async function SettingsPage({ searchParams }: PageProps<'/setting
   const now = new Date().getTime()
   const days = account ? Math.max(0, Math.ceil((account.tokenExpiresAt.getTime() - now) / 86_400_000)) : 0
   const error = typeof params.error === 'string' && Object.hasOwn(errors, params.error) ? errors[params.error] : null
-  return <div className="mx-auto max-w-3xl space-y-5">
+  return <ScrollArea className="h-full"><div className="mx-auto max-w-3xl space-y-5 px-4 py-8 sm:px-8 sm:py-12">
     <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {params.connected === '1' && account && <p role="status" className="text-sm">Threads connected.</p>}
@@ -51,5 +52,5 @@ export default async function SettingsPage({ searchParams }: PageProps<'/setting
         <PublishingQuota account={account} active={days > 0} />
       </Suspense>
     </section>}
-  </div>
+  </div></ScrollArea>
 }

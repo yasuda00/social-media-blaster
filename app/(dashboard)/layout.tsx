@@ -1,7 +1,6 @@
 import { Suspense, type ReactNode } from 'react'
 import { ModeToggle } from '@/components/mode-toggle'
 import { Separator } from '@/components/ui/separator'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { requireUser } from '@/lib/supabase/auth'
@@ -26,9 +25,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
             <DashboardSection />
             <div className="ml-auto"><ModeToggle /></div>
           </header>
-          <ScrollArea className="min-h-0 flex-1">
-            <div className="px-4 py-8 sm:px-8 sm:py-12">{children}</div>
-          </ScrollArea>
+          <div className="min-h-0 flex-1">{children}</div>
         </SidebarInset>
       </TooltipProvider>
     </SidebarProvider>
