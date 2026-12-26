@@ -67,7 +67,7 @@ export function Post({ content, position, count, canAdd, onEdit, onAdd, onDelete
 
   const bytes = getUtf8ByteLength(content)
   const over = bytes > MAX_THREADS_BYTES
-  const color = over ? 'text-red-600' : bytes >= WARN_THREADS_BYTES ? 'text-amber-600' : 'text-emerald-600'
+  const color = over ? 'text-red-600 dark:text-red-400' : bytes >= WARN_THREADS_BYTES ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'
 
   return (
     <article className="rounded-2xl border bg-card p-4 shadow-xs focus-within:border-ring sm:p-5">

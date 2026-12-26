@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from 'react'
+import { ModeToggle } from '@/components/mode-toggle'
 import { Separator } from '@/components/ui/separator'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -22,6 +23,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
             <SidebarTrigger />
             <Separator orientation="vertical" className="data-vertical:h-4 data-vertical:self-auto" />
             <DashboardSection />
+            <div className="ml-auto"><ModeToggle /></div>
           </header>
           <div className="px-4 py-8 sm:px-8 sm:py-12">{children}</div>
         </SidebarInset>
