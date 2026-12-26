@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { createClient } from '@/lib/supabase/client'
 import { deleteDraftAction, listDraftsAction } from './actions'
 
@@ -96,7 +97,7 @@ export function DraftList({ userId, selected, initial }: { userId: string; selec
   </div>
 
   return <>
-    <aside className="hidden min-w-0 border-r pr-5 lg:block">{content}</aside>
-    <div className="mb-5 lg:hidden"><Sheet open={open} onOpenChange={setOpen}><SheetTrigger render={<Button variant="outline" />}><Menu /> Drafts</SheetTrigger><SheetContent side="left" className="overflow-y-auto"><SheetHeader><SheetTitle>Drafts</SheetTitle></SheetHeader><div className="px-4 pb-4">{content}</div></SheetContent></Sheet></div>
+    <aside className="hidden min-w-0 border-r pr-5 lg:block"><ScrollArea className="sticky top-0 h-[calc(100svh-10rem)]">{content}</ScrollArea></aside>
+    <div className="mb-5 lg:hidden"><Sheet open={open} onOpenChange={setOpen}><SheetTrigger render={<Button variant="outline" />}><Menu /> Drafts</SheetTrigger><SheetContent side="left"><SheetHeader><SheetTitle>Drafts</SheetTitle></SheetHeader><ScrollArea className="min-h-0 flex-1"><div className="px-4 pb-4">{content}</div></ScrollArea></SheetContent></Sheet></div>
   </>
 }
