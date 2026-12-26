@@ -8,6 +8,7 @@ import { requireUser } from '@/lib/supabase/auth'
 import { listOwnedChains } from '@/lib/thread-queries'
 import { changeQueueAction } from './actions'
 import { Insights, QueuePublish } from './controls'
+import { QueueRealtime } from './realtime'
 
 const tabs = { scheduled: 'Scheduled', partial_failure: 'Needs Retry', draft: 'Drafts', published: 'Published' } as const
 
@@ -63,6 +64,7 @@ async function QueueContent({ searchParams }: Pick<PageProps<'/queue'>, 'searchP
     return null
   }) : null
   return <>
+    <QueueRealtime userId={user.id} />
     <QueueFilters filter={filter} />
     {failures && <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading failure details…</p>}>
       <FailureStatus failures={failures} />
