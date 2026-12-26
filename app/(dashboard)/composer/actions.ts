@@ -7,6 +7,16 @@ import { requireUser } from '@/lib/supabase/auth'
 
 type SaveResult = { ok: true; revision: string } | { ok: false; reason: 'invalid' | 'conflict' | 'unavailable' }
 
+export async function readThreadDraftAction(id: string) {
+  const user = await requireUser()
+  const { getOwnedChain } = await import('@/lib/thread-queries')
+  const selected = await getOwnedChain(user.id, id)
+  if (!selected) return null
+  if (selected.chain.status !== 'draft') return { status: selected.chain.status, snapshot: null }
+  const { draftSnapshot } = await import('./drafts')
+  return { status: 'draft' as const, snapshot: draftSnapshot(selected.chain, selected.items) }
+}
+
 export async function saveThreadDraftAction(owner: string, draft: ThreadDraft, revision: string | null): Promise<SaveResult> {
   const user = await requireUser()
   if (user.id !== owner || !isThreadDraft(draft)) return { ok: false, reason: 'invalid' }

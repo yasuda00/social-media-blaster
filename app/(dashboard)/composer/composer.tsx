@@ -10,7 +10,8 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/
 import { Input } from '@/components/ui/input'
 import { isThreadDraft, MAX_DRAFT_POSTS, MAX_TOPIC_LENGTH, replyControls, type ReplyControl, type ThreadDraft } from '@/lib/draft'
 import { isWithinThreadsLimit } from '@/lib/utf8'
-import { saveThreadDraftAction } from './actions'
+import { readThreadDraftAction, saveThreadDraftAction } from './actions'
+import { createClient } from '@/lib/supabase/client'
 import { Post } from './post'
 import type { Preview } from './notes-dialog'
 import { notifyPublished, PublishControls, publishUrl, usePublishingProgress, type ChainProgress } from './publish-controls'
@@ -104,6 +105,37 @@ export function Composer({ owner, initial, explicit, connected }: { owner: strin
     let busy = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let due = 0
+    let syncing = false
+    let syncQueued = false
+    let applyingRemote = false
+
+    async function sync() {
+      if (!active || document.visibilityState !== 'visible') return
+      if (syncing) { syncQueued = true; return }
+      syncing = true
+      try {
+        const result = await readThreadDraftAction(initial.draft.id)
+        if (!active || !result) return
+        if (result.status !== 'draft') {
+          if (!pending && !busy && !store.getState().submitting) window.location.reload()
+          return
+        }
+        const snapshot = result.snapshot
+        if (!snapshot || snapshot.revision === revision || (revision && snapshot.revision && snapshot.revision < revision)) return
+        if (pending || busy || store.getState().submitting || store.getState().aiEdit) {
+          if (!busy && pending) store.setState({ status: 'conflict' })
+          return
+        }
+        revision = snapshot.revision
+        applyingRemote = true
+        store.setState({ draft: snapshot.draft, revision, status: 'saved', aiUndo: null })
+        applyingRemote = false
+      } catch { /* Retry on the next event or foreground refresh. */ }
+      finally {
+        syncing = false
+        if (syncQueued) { syncQueued = false; void sync() }
+      }
+    }
 
     function persist(value: ThreadDraft) {
       try {
@@ -165,7 +197,7 @@ export function Composer({ owner, initial, explicit, connected }: { owner: strin
 
     store.setState({ ready: true })
     const unsubscribe = store.subscribe((state, previous) => {
-      if (state.draft !== previous.draft) {
+      if (state.draft !== previous.draft && !applyingRemote) {
         pending = true
         persist(state.draft)
         due = Date.now() + 600
@@ -180,12 +212,23 @@ export function Composer({ owner, initial, explicit, connected }: { owner: strin
     function disconnect() {
       if (pending && store.getState().status !== 'conflict') store.setState({ status: 'offline' })
     }
+    const client = createClient()
+    const channel = client?.channel(`composer:${initial.draft.id}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'thread_chains', filter: `id=eq.${initial.draft.id}` }, sync)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'thread_chains', filter: `id=eq.${initial.draft.id}` }, sync)
+      .subscribe((state) => { if (state === 'SUBSCRIBED') void sync() })
+    const interval = setInterval(sync, 30000)
+    const refresh = () => { void sync() }
+    document.addEventListener('visibilitychange', refresh)
     addEventListener('online', reconnect)
     addEventListener('offline', disconnect)
     schedule()
     return () => {
       active = false
       clearTimeout(timer)
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', refresh)
+      if (client && channel) void client.removeChannel(channel)
       unsubscribe()
       removeEventListener('online', reconnect)
       removeEventListener('offline', disconnect)
