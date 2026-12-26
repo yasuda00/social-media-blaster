@@ -1,0 +1,95 @@
+"use client"
+
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { FileText, Menu, Plus, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { createClient } from '@/lib/supabase/client'
+import { deleteDraftAction, listDraftsAction } from './actions'
+
+type DraftRow = Awaited<ReturnType<typeof listDraftsAction>>[number]
+
+export function DraftList({ userId, selected, initial }: { userId: string; selected: string; initial: DraftRow[] }) {
+  const [drafts, setDrafts] = useState(initial)
+  const [open, setOpen] = useState(false)
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const [error, setError] = useState(false)
+  const router = useRouter()
+
+  useEffect(() => {
+    let active = true
+    let busy = false
+    let queued = false
+    async function refresh() {
+      if (!active || document.visibilityState !== 'visible') return
+      if (busy) { queued = true; return }
+      busy = true
+      try {
+        const rows = await listDraftsAction()
+        if (active) { setDrafts(rows); setError(false) }
+      } catch { if (active) setError(true) }
+      finally {
+        busy = false
+        if (queued) { queued = false; void refresh() }
+      }
+    }
+    const client = createClient()
+    const channel = client?.channel(`draft-list:${userId}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'thread_chains', filter: `user_id=eq.${userId}` }, refresh)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'thread_chains', filter: `user_id=eq.${userId}` }, refresh)
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'thread_chains' }, refresh)
+      .subscribe((status) => { if (status === 'SUBSCRIBED') void refresh() })
+    const timer = setInterval(refresh, 30000)
+    const onVisible = () => { void refresh() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      active = false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      if (client && channel) void client.removeChannel(channel)
+    }
+  }, [userId])
+
+  function newDraft() {
+    setOpen(false)
+    router.push(`/composer?new=${crypto.randomUUID()}`)
+  }
+
+  async function remove(id: string) {
+    if (deleting || !window.confirm('Delete this draft? This cannot be undone.')) return
+    try {
+      if (localStorage.getItem(`threads-studio:draft:v1:${userId}:${id}`)) {
+        toast.error('This draft has unsaved edits on this device. Save or recover them before deleting.')
+        return
+      }
+      setDeleting(id)
+      if (!await deleteDraftAction(id)) throw new Error()
+      setDrafts((rows) => rows.filter((row) => row.id !== id))
+      if (selected === id) newDraft()
+    } catch { toast.error('Could not delete the draft. Try again.') }
+    finally { setDeleting(null) }
+  }
+
+  const content = <div className="flex min-h-0 flex-col gap-4">
+    <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-semibold">Drafts</h2><Button size="sm" onClick={newDraft}><Plus /> New draft</Button></div>
+    {error && <p role="status" className="text-xs text-muted-foreground">Could not refresh drafts. They will be retried automatically.</p>}
+    {!drafts.length && <p className="text-sm text-muted-foreground">Your saved drafts will appear here.</p>}
+    <nav aria-label="Drafts" className="grid gap-1">
+      {drafts.map((draft) => <div key={draft.id} className={`group flex items-center gap-1 rounded-lg ${selected === draft.id ? 'bg-accent' : 'hover:bg-muted'}`}>
+        <Link href={`/composer?chain=${draft.id}`} onNavigate={() => setOpen(false)} aria-current={selected === draft.id ? 'page' : undefined} className="flex min-w-0 flex-1 items-start gap-2 rounded-lg px-3 py-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="min-w-0"><span className="line-clamp-2 break-words font-medium">{draft.content.trim() || 'Untitled draft'}</span>{draft.topicTag && <span className="mt-1 block truncate text-xs text-muted-foreground">{draft.topicTag}</span>}</span>
+        </Link>
+        <Button variant="ghost" size="icon-sm" className="mr-1 shrink-0" aria-label="Delete draft" title="Delete draft" disabled={deleting !== null} onClick={() => void remove(draft.id)}><Trash2 /></Button>
+      </div>)}
+    </nav>
+  </div>
+
+  return <>
+    <aside className="hidden min-w-0 border-r pr-5 lg:block">{content}</aside>
+    <div className="mb-5 lg:hidden"><Sheet open={open} onOpenChange={setOpen}><SheetTrigger render={<Button variant="outline" />}><Menu /> Drafts</SheetTrigger><SheetContent side="left" className="overflow-y-auto"><SheetHeader><SheetTitle>Drafts</SheetTitle></SheetHeader><div className="px-4 pb-4">{content}</div></SheetContent></Sheet></div>
+  </>
+}

@@ -4,8 +4,24 @@ import { and, eq, sql } from 'drizzle-orm'
 import { threadChains, threadItems } from '@/lib/db/schema'
 import { isThreadDraft, type ThreadDraft } from '@/lib/draft'
 import { requireUser } from '@/lib/supabase/auth'
+import { z } from 'zod'
 
 type SaveResult = { ok: true; revision: string } | { ok: false; reason: 'invalid' | 'conflict' | 'unavailable' }
+
+export async function listDraftsAction() {
+  const user = await requireUser()
+  const { listOwnedChains } = await import('@/lib/thread-queries')
+  const rows = await listOwnedChains(user.id, eq(threadChains.status, 'draft'))
+  return rows.map(({ chain, root }) => ({ id: chain.id, content: root?.content ?? '', topicTag: chain.topicTag }))
+}
+
+export async function deleteDraftAction(id: string) {
+  const user = await requireUser()
+  if (!z.uuid().safeParse(id).success) return false
+  const { db } = await import('@/lib/db')
+  const deleted = await db.delete(threadChains).where(and(eq(threadChains.id, id), eq(threadChains.userId, user.id), eq(threadChains.status, 'draft'))).returning({ id: threadChains.id })
+  return deleted.length > 0
+}
 
 export async function readThreadDraftAction(id: string) {
   const user = await requireUser()

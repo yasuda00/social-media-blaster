@@ -78,7 +78,8 @@ function NotesDialog({ busy, disabled, onGenerate }: {
 }
 
 export function Composer({ owner, initial, explicit, connected }: { owner: string; initial: Snapshot; explicit: boolean; connected: boolean }) {
-  const key = `threads-studio:draft:v1:${owner}${explicit ? `:${initial.draft.id}` : ''}`
+  const key = `threads-studio:draft:v1:${owner}:${initial.draft.id}`
+  const legacyKey = `threads-studio:draft:v1:${owner}`
   const [store] = useState(() => createStore(() => ({
     draft: initial.draft, revision: initial.revision, submitting: false, ready: false, status: 'saved' as SaveStatus, localError: false, retry: 0,
     aiEdit: null as AiEdit | null, aiUndo: null as Cards | null,
@@ -186,9 +187,10 @@ export function Composer({ owner, initial, explicit, connected }: { owner: strin
     }
 
     try {
-      const raw = localStorage.getItem(key)
+      const raw = localStorage.getItem(key) ?? (!explicit ? localStorage.getItem(legacyKey) : null)
       const recovered: Snapshot | null = raw ? JSON.parse(raw) : null
-      if (recovered && isThreadDraft(recovered.draft) && (recovered.revision === null || typeof recovered.revision === 'string')) {
+      if (recovered && recovered.draft.id === initial.draft.id && isThreadDraft(recovered.draft) && (recovered.revision === null || typeof recovered.revision === 'string')) {
+        if (!localStorage.getItem(key)) { localStorage.setItem(key, raw!); localStorage.removeItem(legacyKey) }
         revision = recovered.revision
         pending = true
         store.setState({ draft: recovered.draft, revision, status: navigator.onLine ? 'saving' : 'offline' })

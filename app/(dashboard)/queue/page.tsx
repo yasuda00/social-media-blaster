@@ -10,7 +10,7 @@ import { changeQueueAction } from './actions'
 import { Insights, QueuePublish } from './controls'
 import { QueueRealtime } from './realtime'
 
-const tabs = { scheduled: 'Scheduled', partial_failure: 'Needs Retry', draft: 'Drafts', published: 'Published' } as const
+const tabs = { scheduled: 'Scheduled', partial_failure: 'Needs Retry', published: 'Published' } as const
 
 type Filter = keyof typeof tabs
 
