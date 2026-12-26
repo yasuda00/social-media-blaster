@@ -15,6 +15,13 @@
       "when": 1798148021048,
       "tag": "0001_threads_owner_realtime",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798280293080,
+      "tag": "0002_last_cannonball",
+      "breakpoints": true
     }
   ]
 }

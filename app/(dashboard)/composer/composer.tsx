@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { isThreadDraft, MAX_DRAFT_POSTS, MAX_TOPIC_LENGTH, replyControls, type ReplyControl, type ThreadDraft } from '@/lib/draft'
 import { isWithinThreadsLimit } from '@/lib/utf8'
 import { readThreadDraftAction, saveThreadDraftAction } from './actions'
+import { rememberSelection } from './selection-queue'
 import { createClient } from '@/lib/supabase/client'
 import { Post } from './post'
 import type { Preview } from './notes-dialog'
@@ -88,6 +89,14 @@ export function Composer({ owner, initial, explicit, connected }: { owner: strin
   const { progress, setProgress } = usePublishingProgress(draft.id, { status: 'draft', items: [] }, submitting)
   const locked = submitting || progress.status !== 'draft'
   const attempted = useRef(false)
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has('chain') && !url.searchParams.has('new')) {
+      url.searchParams.set(initial.revision ? 'chain' : 'new', initial.draft.id)
+      window.history.replaceState(window.history.state, '', url)
+    }
+    rememberSelection(owner, initial.draft.id, initial.revision === null)
+  }, [owner, initial.draft.id, initial.revision])
   useEffect(() => {
     if (!attempted.current) return
     if (progress.status === 'published') {

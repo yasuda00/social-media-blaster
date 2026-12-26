@@ -1,12 +1,25 @@
 "use server"
 
 import { and, eq, sql } from 'drizzle-orm'
-import { threadChains, threadItems } from '@/lib/db/schema'
+import { composerSelections, threadChains, threadItems } from '@/lib/db/schema'
 import { isThreadDraft, type ThreadDraft } from '@/lib/draft'
 import { requireUser } from '@/lib/supabase/auth'
 import { z } from 'zod'
 
 type SaveResult = { ok: true; revision: string } | { ok: false; reason: 'invalid' | 'conflict' | 'unavailable' }
+
+export async function rememberDraftAction(owner: string, id: string, fresh: boolean) {
+  const user = await requireUser()
+  if (owner !== user.id || !z.uuid().safeParse(id).success || typeof fresh !== 'boolean') return
+  const { db } = await import('@/lib/db')
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${user.id}, 0))`)
+    const [chain] = await tx.select({ userId: threadChains.userId, status: threadChains.status }).from(threadChains).where(eq(threadChains.id, id))
+    if (chain ? chain.userId !== user.id || chain.status !== 'draft' : !fresh) return
+    await tx.insert(composerSelections).values({ userId: user.id, draftId: id, fresh: !chain })
+      .onConflictDoUpdate({ target: composerSelections.userId, set: { draftId: id, fresh: !chain } })
+  })
+}
 
 export async function listDraftsAction() {
   const user = await requireUser()
@@ -42,6 +55,7 @@ export async function saveThreadDraftAction(owner: string, draft: ThreadDraft, r
   try {
     const { db } = await import('@/lib/db')
     return await db.transaction(async (tx): Promise<SaveResult> => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${user.id}, 0))`)
       const fields = {
         topicTag: draft.topicTag.replace(/#/g, '').trim() || null,
         replyControl: draft.replyControl,
@@ -61,6 +75,10 @@ export async function saveThreadDraftAction(owner: string, draft: ThreadDraft, r
       // Use database-generated item IDs so a client cannot collide with another owner's item.
       await tx.delete(threadItems).where(eq(threadItems.chainId, chain.id))
       await tx.insert(threadItems).values(draft.posts.map(({ content }, position) => ({ chainId: chain.id, position, content, updatedAt: sql`now()` })))
+      // Selection storage must not prevent an otherwise valid draft save.
+      await tx.transaction(async (nested) => {
+        await nested.update(composerSelections).set({ fresh: false }).where(and(eq(composerSelections.userId, user.id), eq(composerSelections.draftId, draft.id)))
+      }).catch(() => {})
       return { ok: true, revision: fields.updatedAt.toISOString() }
     })
   } catch {
