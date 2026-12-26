@@ -8,6 +8,7 @@ import { listOwnedChains } from '@/lib/thread-queries'
 import { getThreadReplies } from '@/lib/threads-api'
 import { replyAction } from './actions'
 import { getReplyAccount } from './data'
+import { ThreadList } from './thread-list'
 
 export const maxDuration = 300
 
@@ -36,23 +37,15 @@ export default async function RepliesPage({ searchParams }: PageProps<'/replies'
   const selected = roots.find(({ chain }) => chain.id === params.chain)
   const after = typeof params.after === 'string' && params.after.length <= 2048 ? params.after : undefined
   const error = typeof params.error === 'string' && Object.hasOwn(errors, params.error) ? errors[params.error] : null
-  return <div className="mx-auto max-w-6xl space-y-5">
-    <h1 className="text-3xl font-semibold tracking-tight">Replies</h1>
-    <div className="grid gap-6 md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
-      <aside aria-label="Published threads" className="min-w-0 space-y-2">
-        {!roots.length && <p className="text-sm text-muted-foreground">Published threads will appear here.</p>}
-        {!!roots.length && <nav aria-label="Published threads" className="grid gap-2">
-          {roots.map(({ chain, root }) => <Link key={chain.id} href={`/replies?chain=${chain.id}`} aria-current={selected?.chain.id === chain.id ? 'page' : undefined}
-            className="truncate rounded-lg border bg-card px-3 py-2 text-sm aria-[current=page]:border-primary">{root?.content || 'Thread'}</Link>)}
-        </nav>}
-      </aside>
-      <div className="min-w-0 space-y-5">
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        {params.updated === '1' && <p role="status" className="text-sm">Threads confirmed the change.</p>}
-        {selected ? <Suspense key={JSON.stringify([selected.chain.id, after])} fallback={<p role="status" className="text-sm text-muted-foreground">Loading replies…</p>}>
-          <Conversation userId={user.id} chainId={selected.chain.id} accountId={selected.chain.accountId} mediaId={selected.root?.publishedPostId ?? null} after={after} />
-        </Suspense> : !!roots.length && <p className="text-sm text-muted-foreground">Select a thread to view its replies.</p>}
-      </div>
+  return <div className="mx-auto max-w-7xl lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-8">
+    <ThreadList threads={roots.map(({ chain, root }) => ({ id: chain.id, content: root?.content || '' }))} selected={selected?.chain.id} />
+    <div className="min-w-0 space-y-5">
+      <h1 className="text-3xl font-semibold tracking-tight">Replies</h1>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {params.updated === '1' && <p role="status" className="text-sm">Threads confirmed the change.</p>}
+      {selected ? <Suspense key={JSON.stringify([selected.chain.id, after])} fallback={<p role="status" className="text-sm text-muted-foreground">Loading replies…</p>}>
+        <Conversation userId={user.id} chainId={selected.chain.id} accountId={selected.chain.accountId} mediaId={selected.root?.publishedPostId ?? null} after={after} />
+      </Suspense> : !!roots.length && <p className="text-sm text-muted-foreground">Select a thread to view its replies.</p>}
     </div>
   </div>
 }
