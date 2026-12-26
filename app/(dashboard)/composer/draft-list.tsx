@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { FileText, Menu, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { createClient } from '@/lib/supabase/client'
 import { deleteDraftAction, listDraftsAction } from './actions'
@@ -59,7 +60,7 @@ export function DraftList({ userId, selected, initial }: { userId: string; selec
   }
 
   async function remove(id: string) {
-    if (deleting || !window.confirm('Delete this draft? This cannot be undone.')) return
+    if (deleting) return
     try {
       if (localStorage.getItem(`threads-studio:draft:v1:${userId}:${id}`)) {
         toast.error('This draft has unsaved edits on this device. Save or recover them before deleting.')
@@ -83,7 +84,13 @@ export function DraftList({ userId, selected, initial }: { userId: string; selec
           <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
           <span className="min-w-0"><span className="line-clamp-2 break-words font-medium">{draft.content.trim() || 'Untitled draft'}</span>{draft.topicTag && <span className="mt-1 block truncate text-xs text-muted-foreground">{draft.topicTag}</span>}</span>
         </Link>
-        <Button variant="ghost" size="icon-sm" className="mr-1 shrink-0" aria-label="Delete draft" title="Delete draft" disabled={deleting !== null} onClick={() => void remove(draft.id)}><Trash2 /></Button>
+        <AlertDialog>
+          <AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" className="mr-1 shrink-0" aria-label="Delete draft" title="Delete draft" disabled={deleting !== null} />}><Trash2 /></AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader><AlertDialogTitle>Delete draft?</AlertDialogTitle><AlertDialogDescription>This cannot be undone.</AlertDialogDescription></AlertDialogHeader>
+            <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction variant="destructive" disabled={deleting !== null} onClick={() => void remove(draft.id)}>Delete draft</AlertDialogAction></AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>)}
     </nav>
   </div>
